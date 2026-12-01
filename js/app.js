@@ -196,6 +196,38 @@
       el.addEventListener('touchmove', move, { passive: false });
       el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
     });
+
+    // open: swipe right from the left edge of the screen (the menu follows the finger)
+    const phone = () => window.matchMedia('(max-width: 760px)').matches;
+    let ex = null, ey = 0, edx = 0, et0 = 0, ehoriz = null;
+    document.addEventListener('touchstart', (e) => {
+      if (!phone() || sb.classList.contains('open') || e.touches.length !== 1 || document.querySelector('.modal-back')) return;
+      if (e.touches[0].clientX > 48) return; // only near the left edge (Android keeps the very edge for its own "back" gesture)
+      ex = e.touches[0].clientX; ey = e.touches[0].clientY; edx = 0; et0 = Date.now(); ehoriz = null;
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (ex == null) return;
+      const mx = e.touches[0].clientX - ex, my = e.touches[0].clientY - ey;
+      if (ehoriz == null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) ehoriz = mx > Math.abs(my);
+      if (!ehoriz) { if (ehoriz === false) ex = null; return; }
+      edx = Math.max(0, Math.min(sb.offsetWidth, mx));
+      sb.style.transition = 'none'; sb.style.transform = 'translateX(' + (edx - sb.offsetWidth) + 'px)';
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    const edgeEnd = () => {
+      if (ex == null) return; ex = null;
+      const open = ehoriz && (edx > sb.offsetWidth / 3 || (edx > 30 && Date.now() - et0 < 300));
+      sb.style.transition = ''; sb.style.transform = '';
+      if (open) sb.classList.add('open');
+    };
+    document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
+
+    // a round menu button stays at the top-left after scrolling down (the top bar scrolls away on phones)
+    const fab = h('button.nav-fab', { type: 'button', 'aria-label': 'メニューを開く', on: { click: () => sb.classList.toggle('open') } }, '☰');
+    document.body.appendChild(fab);
+    const showFab = () => fab.classList.toggle('show', phone() && window.scrollY > 70 && !sb.classList.contains('open'));
+    window.addEventListener('scroll', showFab, { passive: true }); window.addEventListener('resize', showFab);
+    new MutationObserver(showFab).observe(sb, { attributes: true, attributeFilter: ['class'] });
   })();
 
   window.addEventListener('hashchange', () => { document.querySelector('.modal-back')?.remove(); M.render(); });
