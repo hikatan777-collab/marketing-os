@@ -122,7 +122,7 @@
           : h('p.small.muted', { style: { marginTop: '8px' } }, '担当中の仕事はありません。'));
     };
     const solo = !M.Cloud?.enabled();
-    return h('div', UI.pageHead('チーム（誰が何を）', 'メンバーごとの担当タスク・施策と期限です。完了・中止・保留のものは含みません。', [scopeBtn('all', 'すべての事業'), S.currentBiz() ? scopeBtn('biz', '選択中の事業だけ') : null]),
+    return h('div', UI.pageHead('チームの仕事', 'メンバーごとの担当タスク・施策と期限です。完了・中止・保留のものは含みません。', [scopeBtn('all', 'すべての事業'), S.currentBiz() ? scopeBtn('biz', '選択中の事業だけ') : null]),
       solo ? h('div.sugg.info', '今はあなた1人で使っています。「設定 → チーム（組織）でデータを共有」で組織を作るかメンバーに加わると、全員の仕事がここに並びます。') : null,
       h('div.grid.g4', UI.stat('担当中の仕事', items.length + '件'), UI.stat('期限切れ', T.summarize(items).overdue + '件'), UI.stat('今週が期限', T.summarize(items).week + T.summarize(items).today + '件'), UI.stat('未割り当て', groups[groups.length - 1].items.length + '件')),
       h('div.card', { style: { marginTop: '14px' } }, h('h3', '仕事量（担当中の件数）'), chart, h('p.small.muted', '赤いバー＝期限切れの仕事がある人。多い人から少ない人へ割り当て直すときの目安にしてください。')),
@@ -131,7 +131,7 @@
 
   // ---------- Marketing map (体系図) ----------
   const PHASES = [
-    { t: '目標を決める', icon: '🎯', st: [0], pages: ['business'] },
+    { t: '事業・目標設定', icon: '🎯', st: [0], pages: ['business'] },
     { group: 'RESEARCH', st: [1] }, { group: 'ANALYSIS', st: [2] }, { group: 'STRATEGY', st: [3] }, { group: 'DESIGN', st: [4] },
     { group: 'OPERATION', st: [5, 6, 7], extra: ['tasks', 'calendar', 'customers', 'pl', 'cashflow', 'breakeven'] }, { group: 'IMPROVEMENT', st: [8, 9, 10] }, { group: 'KNOWLEDGE', st: [11] },
   ];
@@ -155,7 +155,7 @@
     });
     return h('div.card.map-card',
       h('div.map-grid', cols.map((c, i) => [c, i < cols.length - 1 ? h('div.map-arrow', { 'aria-hidden': 'true' }, '→') : null])),
-      h('div.map-cycle', '↺ 振り返りで分かったことを「調べる」に戻して、次のサイクルへ'),
+      h('div.map-cycle', '↺ 検証・改善で分かったことを「リサーチ」に戻して、次のサイクルへ'),
       h('div.legend', h('span', h('i', { style: { background: 'var(--primary)' } }), '入力済みのページ（数字＝登録件数）'), h('span', h('i', { style: { background: 'var(--accent)' } }), '今の工程'), h('span', h('i', { style: { background: 'var(--ok)' } }), '完了の目安を満たした工程')));
   };
 })(window.MOS);

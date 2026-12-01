@@ -434,18 +434,18 @@
   // ---------- Marketing flow (the order to work in) ----------
   // done-checks live in M.PHASES (views-home.js), same order.
   M.FLOW = [
-    { n: 1, icon: '🎯', title: '事業・目標を決める', desc: '何を・いくらで売り、毎月いくら売上と利益を出したいかを決めます。', out: '販売価格・原価・売上目標・利益目標', pages: ['business'] },
-    { n: 2, icon: '🔎', title: '調べる（リサーチ）', desc: '市場・顧客・競合・自社について「事実」を集めます。まずは顧客の声から。', out: '戦略の根拠になる事実', pages: ['r-customer', 'r-competitor', 'r-market', 'r-company', 'research'] },
-    { n: 3, icon: '🧩', title: '整理する（分析）', desc: '集めた事実をSWOTや3Cで整理し、チャンスと課題を見つけます。', out: '機会・課題・戦略への示唆', pages: ['swot', 'threec', 'needs', 'analysis'] },
-    { n: 4, icon: '🧭', title: '狙いを決める（戦略）', desc: '誰に（ターゲット）、何を（提供価値）、どう違いを出すか（USP）を決めます。', out: '戦略サマリー（1ページ）', pages: ['stp', 'persona', 'usp', 'summary'] },
-    { n: 5, icon: '🛠', title: '売り方を設計する', desc: '商品・価格・チャネル・顧客の流れ（ジャーニー）・伝え方を設計します。', out: '商品・価格・チャネル・訴求', pages: ['product', 'pricing', 'journey', 'appeal'] },
-    { n: 6, icon: '🔢', title: '数値目標を立てる', desc: '売上目標から、必要な問い合わせ数・クリック数・広告費を逆算します。', out: 'KPIと目標値', pages: ['simulator', 'kpi'] },
-    { n: 7, icon: '🚀', title: '実行する', desc: '施策を登録して優先順位を付け、タスクに分けて実行します。', out: '進行中の施策・タスク', pages: ['initiatives', 'tasks', 'calendar'] },
-    { n: 8, icon: '📊', title: '結果を見る（データ分析）', desc: '毎月の実績を入力し、グラフで目標との差や変化を確認します。', out: '数値の変化（事実）', pages: ['data', 'kpi'] },
-    { n: 9, icon: '⚠️', title: '課題を見つける', desc: '目標未達や悪化している所を「現状と理想の差」として書き出します。', out: '優先すべき課題', pages: ['issues', 'funnel'] },
-    { n: 10, icon: '🧪', title: '仮説を立てて試す', desc: '課題の原因を仮説にして、施策やABテストで確かめます。', out: '検証結果と判断', pages: ['hypotheses', 'experiments'] },
-    { n: 11, icon: '🔧', title: '改善する', desc: '検証の結果をもとに、続ける・直す・やめるを決めて反映します。', out: '改善履歴', pages: ['improvements', 'initiatives'] },
-    { n: 12, icon: '📚', title: '学びを残す', desc: '成功も失敗もナレッジに残し、次の判断に使います。そして①〜に戻って繰り返します。', out: 'ナレッジ', pages: ['knowledge'] },
+    { n: 1, icon: '🎯', title: '事業・目標設定', desc: '何を・いくらで売り、毎月いくら売上と利益を出したいかを決めます。', out: '販売価格・原価・売上目標・利益目標', pages: ['business'] },
+    { n: 2, icon: '🔎', title: '市場リサーチ', desc: '市場・顧客・競合・自社について「事実」を集めます。まずは顧客の声から。', out: '戦略の根拠になる事実', pages: ['r-customer', 'r-competitor', 'r-market', 'r-company', 'research'] },
+    { n: 3, icon: '🧩', title: '分析', desc: '集めた事実をSWOTや3Cで整理し、チャンスと課題を見つけます。', out: '機会・課題・戦略への示唆', pages: ['swot', 'threec', 'needs', 'analysis'] },
+    { n: 4, icon: '🧭', title: '戦略策定', desc: '誰に（ターゲット）、何を（提供価値）、どう違いを出すか（USP）を決めます。', out: '戦略サマリー（1ページ）', pages: ['stp', 'persona', 'usp', 'summary'] },
+    { n: 5, icon: '🛠', title: 'マーケティング設計', desc: '商品・価格・チャネル・顧客の流れ（ジャーニー）・伝え方を設計します。', out: '商品・価格・チャネル・訴求', pages: ['product', 'pricing', 'journey', 'appeal'] },
+    { n: 6, icon: '🔢', title: 'KPI設計', desc: '売上目標から、必要な問い合わせ数・クリック数・広告費を逆算します。', out: 'KPIと目標値', pages: ['simulator', 'kpi'] },
+    { n: 7, icon: '🚀', title: '施策の実行', desc: '施策を登録して優先順位を付け、タスクに分けて実行します。', out: '進行中の施策・タスク', pages: ['initiatives', 'tasks', 'calendar'] },
+    { n: 8, icon: '📊', title: 'データ分析', desc: '毎月の実績を入力し、グラフで目標との差や変化を確認します。', out: '数値の変化（事実）', pages: ['data', 'kpi'] },
+    { n: 9, icon: '⚠️', title: '課題の特定', desc: '目標未達や悪化している所を「現状と理想の差」として書き出します。', out: '優先すべき課題', pages: ['issues', 'funnel'] },
+    { n: 10, icon: '🧪', title: '仮説検証', desc: '課題の原因を仮説にして、施策やABテストで確かめます。', out: '検証結果と判断', pages: ['hypotheses', 'experiments'] },
+    { n: 11, icon: '🔧', title: '改善', desc: '検証の結果をもとに、続ける・直す・やめるを決めて反映します。', out: '改善履歴', pages: ['improvements', 'initiatives'] },
+    { n: 12, icon: '📚', title: 'ナレッジ化', desc: '成功も失敗もナレッジに残し、次の判断に使います。そして①〜に戻って繰り返します。', out: 'ナレッジ', pages: ['knowledge'] },
   ];
   // page -> flow step index (first occurrence)
   M.FLOW_OF = {};

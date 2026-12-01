@@ -174,8 +174,8 @@
         h('div.row', { style: { marginTop: '8px', gap: '4px' } }, s.pages.filter(p => M.ROUTE_LABEL[p]).map((p, k) => h('a.btn.sm' + (k === 0 && cur ? '.primary' : ''), { href: '#/' + p }, M.ROUTE_LABEL[p]))));
     };
     const rows = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]];
-    const titles = ['考える（調べて、決める）', 'やる（設計して、実行する）', '振り返る（見つけて、直して、残す）'];
-    return h('div', UI.pageHead('マーケティング体系図', 'マーケティング全体の地図です。押すとそのページに移ります。左から右へ進め、最後まで行ったら最初に戻って繰り返します。'), UI.guide('flow'),
+    const titles = ['戦略フェーズ（目標設定〜戦略策定）', '実行フェーズ（設計〜実行）', '改善フェーズ（分析〜ナレッジ化）'];
+    return h('div', UI.pageHead('マーケティングマップ', 'マーケティング全体の地図です。押すとそのページに移ります。左から右へ進め、最後まで行ったら最初に戻って繰り返します。'), UI.guide('flow'),
       M.Team ? M.Team.mapView(ps) : null,
       h('h2', { style: { marginTop: '24px' } }, '12のステップ（詳しい進め方）'),
       biz ? h('div.sugg.info', '現在：', h('b', 'STEP ' + M.FLOW[ps.cur].n + '「' + M.FLOW[ps.cur].title + '」'), '　（' + ps.st.filter(Boolean).length + ' / 12 ステップが完了の目安を満たしています）',

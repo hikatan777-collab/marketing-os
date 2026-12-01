@@ -3,18 +3,18 @@
 (function (M) {
   // ---------- Navigation ----------
   M.NAV = [
-    { group: 'WORKSPACE', jp: 'ホーム・チーム', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チーム（誰が何を）'], ['business', '事業管理']] },
-    { group: 'SCHEDULE', jp: '予定・タスク', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
-    { group: 'MAP', jp: 'マーケティング体系図', icon: '🗺', items: [['flow', '体系図（全体マップ）']] },
-    { group: 'MONEY', jp: 'お金と顧客', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
-    { group: 'RESEARCH', section: 'マーケティングの工程', jp: '調べる', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
-    { group: 'ANALYSIS', jp: '整理する', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
-    { group: 'STRATEGY', jp: '狙いを決める', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
-    { group: 'DESIGN', jp: '売り方を設計する', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
-    { group: 'OPERATION', jp: '数値を決めて実行する', step: 6, icon: '🚀', items: [['kpi', 'KGI・KPI管理'], ['simulator', '数値シミュレーター'], ['data', 'データ分析'], ['initiatives', '施策管理'], ['budget', '予算管理']] },
-    { group: 'IMPROVEMENT', jp: '振り返って改善する', step: 9, icon: '🔧', items: [['issues', '課題管理'], ['hypotheses', '仮説管理'], ['experiments', '仮説検証'], ['improvements', '改善履歴']] },
-    { group: 'KNOWLEDGE', jp: '学ぶ・残す', step: 12, icon: '📚', items: [['knowledge', 'ナレッジベース'], ['learn', '学習ガイド'], ['glossary', '用語集'], ['ideas', 'アイデア管理']] },
-    { group: 'SYSTEM', jp: '設定・連携', icon: '⚙️', items: [['integrations', '外部連携'], ['settings', '設定']] },
+    { group: 'WORKSPACE', jp: 'ダッシュボード', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チームの仕事'], ['business', '事業管理']] },
+    { group: 'SCHEDULE', jp: 'スケジュール', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
+    { group: 'MAP', jp: 'マーケティングマップ', icon: '🗺', items: [['flow', 'マーケティングマップ']] },
+    { group: 'MONEY', jp: '顧客・財務', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
+    { group: 'RESEARCH', section: 'マーケティング', jp: 'リサーチ', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
+    { group: 'ANALYSIS', jp: '分析', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
+    { group: 'STRATEGY', jp: '戦略', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
+    { group: 'DESIGN', jp: 'マーケティング設計', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
+    { group: 'OPERATION', jp: '実行・KPI', step: 6, icon: '🚀', items: [['kpi', 'KGI・KPI管理'], ['simulator', '数値シミュレーター'], ['data', 'データ分析'], ['initiatives', '施策管理'], ['budget', '予算管理']] },
+    { group: 'IMPROVEMENT', jp: '検証・改善', step: 9, icon: '🔧', items: [['issues', '課題管理'], ['hypotheses', '仮説管理'], ['experiments', '仮説検証'], ['improvements', '改善履歴']] },
+    { group: 'KNOWLEDGE', jp: 'ナレッジ', step: 12, icon: '📚', items: [['knowledge', 'ナレッジベース'], ['learn', '学習ガイド'], ['glossary', '用語集'], ['ideas', 'アイデア管理']] },
+    { group: 'SYSTEM', jp: '設定', icon: '⚙️', items: [['integrations', '外部連携'], ['settings', '設定']] },
   ];
   M.ROUTE_LABEL = {};
   M.NAV.forEach(g => g.items.forEach(([r, l]) => { M.ROUTE_LABEL[r] = l; }));

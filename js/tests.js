@@ -119,7 +119,7 @@
   // ---------- Google apps link (calendar / ToDo / Gmail): the parts that work without Google ----------
   {
     const X = M.GApps;
-    await t('Google連動', 'カレンダーとタスクがメニューの独立した枠「予定・タスク」にある', () => {
+    await t('Google連動', 'カレンダーとタスクがメニューの独立した枠「スケジュール」にある', () => {
       const g = M.NAV.find(x => x.group === 'SCHEDULE'); const op = M.NAV.find(x => x.group === 'OPERATION');
       return !!g && ['calendar', 'tasks', 'mail'].every(r => g.items.some(([k]) => k === r)) && !op.items.some(([k]) => k === 'tasks' || k === 'calendar');
     });
@@ -218,9 +218,9 @@
   // ---------- Team (js/views-org.js) ----------
   {
     const Tm = M.Team;
-    await t('チーム', 'メニュー：ホーム・チーム／予定・タスク／体系図が上に並び、その下に工程別のページ', () => {
+    await t('チーム', 'メニュー：ダッシュボード／スケジュール／マーケティングマップが上に並び、その下に工程別のページ', () => {
       const g = M.NAV.map(x => x.group);
-      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV.find(x => x.group === 'RESEARCH').section === 'マーケティングの工程' && g.indexOf('RESEARCH') > g.indexOf('MAP') &&
+      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV.find(x => x.group === 'RESEARCH').section === 'マーケティング' && g.indexOf('RESEARCH') > g.indexOf('MAP') &&
         M.NAV[0].items.some(([r]) => r === 'team') && M.NAV.find(x => x.group === 'MAP').items[0][0] === 'flow';
     });
     await t('チーム', '担当者は「メンバー」から選ぶ項目になっている（タスク・施策）', () =>
@@ -239,14 +239,16 @@
     await t('チーム', 'チームページ・体系図が表示できる', async () => {
       location.hash = '#/team'; await sleep(200); const a = document.getElementById('main').innerText;
       location.hash = '#/flow'; await sleep(200); const b = document.getElementById('main').innerText;
-      return /チーム（誰が何を）/.test(a) && /未割り当て/.test(a) && /マーケティング体系図/.test(b) && document.querySelectorAll('.map-col').length === 8 && !/エラーが発生/.test(a + b);
+      return /チームの仕事/.test(a) && /未割り当て/.test(a) && /マーケティングマップ/.test(b) && document.querySelectorAll('.map-col').length === 8 && !/エラーが発生/.test(a + b);
     });
   }
+
+  await t('チーム', 'メニュー名がビジネス用語（リサーチ／分析／戦略／マーケティング設計／実行・KPI／検証・改善／ナレッジ）', () => ['RESEARCH:リサーチ', 'ANALYSIS:分析', 'STRATEGY:戦略', 'DESIGN:マーケティング設計', 'OPERATION:実行・KPI', 'IMPROVEMENT:検証・改善', 'KNOWLEDGE:ナレッジ', 'WORKSPACE:ダッシュボード', 'SCHEDULE:スケジュール', 'MONEY:顧客・財務'].every(s => { const [g, jp] = s.split(':'); return M.NAV.find(x => x.group === g).jp === jp; }));
 
   // ---------- Money & customers (js/views-finance.js) ----------
   {
     const F = M.Fin;
-    await t('お金と顧客', 'メニューに「お金と顧客」（顧客・商談／損益計画と実績／資金繰り／損益分岐点）がある', () => {
+    await t('お金と顧客', 'メニューに「顧客・財務」（顧客・商談／損益計画と実績／資金繰り／損益分岐点）がある', () => {
       const g = M.NAV.find(x => x.group === 'MONEY'); return !!g && ['customers', 'pl', 'cashflow', 'breakeven'].every(r => g.items.some(([k]) => k === r));
     });
     await t('お金と顧客', '損益：営業利益＝売上−原価−広告費−経費、実績未入力なら実績データから自動（入力があれば優先）', () => {
