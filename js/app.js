@@ -152,6 +152,39 @@
   new MutationObserver(() => { if (!document.querySelector('.modal-back') && M._dirtyWhileModal) { M._dirtyWhileModal = false; M.render(); } }).observe(document.getElementById('modal-root'), { childList: true });
   M.on('data', () => { if (document.querySelector('.modal-back')) M._dirtyWhileModal = true; });
 
+  // Phone menu: swipe it to the left to close (it follows the finger); tapping the dimmed area also closes it
+  (function navGestures() {
+    const sb = document.getElementById('sidebar');
+    const back = h('div.nav-backdrop'); document.body.appendChild(back);
+    const syncBack = () => back.classList.toggle('show', sb.classList.contains('open'));
+    new MutationObserver(syncBack).observe(sb, { attributes: true, attributeFilter: ['class'] });
+    back.addEventListener('click', () => sb.classList.remove('open'));
+    let x0 = null, y0 = 0, dx = 0, t0 = 0, horiz = null;
+    const start = (e) => { if (!sb.classList.contains('open') || e.touches.length !== 1) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; t0 = Date.now(); horiz = null; };
+    const move = (e) => {
+      if (x0 == null) return;
+      const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if (horiz == null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
+      if (!horiz) return; // vertical = normal menu scrolling
+      dx = Math.min(0, mx);
+      sb.style.transition = 'none'; sb.style.transform = 'translateX(' + dx + 'px)';
+      back.style.opacity = String(Math.max(0, 1 + dx / sb.offsetWidth));
+      if (e.cancelable) e.preventDefault();
+    };
+    const end = () => {
+      if (x0 == null) return;
+      x0 = null;
+      const close = horiz && (dx < -sb.offsetWidth / 3 || (dx < -30 && Date.now() - t0 < 300)); // dragged a third, or a quick flick
+      sb.style.transition = ''; sb.style.transform = ''; back.style.opacity = '';
+      if (close) sb.classList.remove('open');
+    };
+    [sb, back].forEach(el => {
+      el.addEventListener('touchstart', start, { passive: true });
+      el.addEventListener('touchmove', move, { passive: false });
+      el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+    });
+  })();
+
   window.addEventListener('hashchange', () => { document.querySelector('.modal-back')?.remove(); M.render(); });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus(); }
