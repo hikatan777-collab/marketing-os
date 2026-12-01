@@ -342,3 +342,7 @@ table.tbl tr.clickable td:first-child { min-width: 160px; font-weight: 500; }
   .sidebar, .topbar, .no-print { display: none !important; }
   .main { padding: 0; }
 }
+
+/* sync button (topbar) */
+.sync-btn { white-space: nowrap; }
+.sync-btn.warn { border-color: var(--warn); color: var(--warn); }

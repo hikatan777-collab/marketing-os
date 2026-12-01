@@ -142,6 +142,7 @@ window.MOS = window.MOS || {};
     records: [],
     docs: {},
     activity: [],
+    tombstones: {}, // id -> deletedAt. Lets a deletion on one device reach the other when syncing
     settings: { theme: 'light', navClosed: {}, userName: '' },
   });
   let state = blankState();
@@ -163,6 +164,7 @@ window.MOS = window.MOS || {};
     out.settings = Object.assign(blankState().settings, s.settings || {});
     out.docs = s.docs || {};
     out.records = s.records || [];
+    out.tombstones = s.tombstones || {};
     out.schemaVersion = SCHEMA_VERSION;
     return out;
   }
@@ -201,6 +203,9 @@ window.MOS = window.MOS || {};
     b.data = Object.assign({}, b.data, data); b.updatedAt = U.now(); S.save(); if (!opts.quiet) M.emit('data', { type: 'business' });
   };
   S.removeBiz = (id) => {
+    const at = U.now();
+    state.tombstones[id] = at;
+    state.records.filter(r => r.bizId === id).forEach(r => { state.tombstones[r.id] = at; });
     state.businesses = state.businesses.filter(b => b.id !== id);
     const fileIds = state.records.filter(r => r.bizId === id).flatMap(r => collectFileIds(r.data));
     state.records = state.records.filter(r => r.bizId !== id);
@@ -238,9 +243,10 @@ window.MOS = window.MOS || {};
   S.remove = (id) => {
     const r = S.get(id); if (!r) return;
     collectFileIds(r.data).forEach(f => idbDel('files', f));
+    state.tombstones[id] = U.now();
     state.records = state.records.filter(x => x.id !== id);
     // clean references
-    state.records.forEach(x => { for (const [k, v] of Object.entries(x.data)) if (Array.isArray(v) && v.includes(id)) x.data[k] = v.filter(i => i !== id); });
+    state.records.forEach(x => { for (const [k, v] of Object.entries(x.data)) if (Array.isArray(v) && v.includes(id)) { x.data[k] = v.filter(i => i !== id); x.updatedAt = U.now(); } });
     S.save(); M.emit('data', { type: r.type, id });
   };
   S.titleOf = (r) => {
@@ -304,6 +310,15 @@ window.MOS = window.MOS || {};
   };
   S.fileBlob = (fileId) => idbGet('files', fileId);
   S.deleteFile = (fileId) => idbDel('files', fileId);
+  S.putFileWithId = (fileId, file) => idbPut('files', fileId, file); // used by sync (attachment from the other device)
+
+  // Sync (js/sync.js): the shared part of the data. settings / currentBusinessId stay per device.
+  S.syncData = () => U.clone({ businesses: state.businesses, records: state.records, docs: state.docs, activity: state.activity, tombstones: state.tombstones || {} });
+  S.applySyncData = async (d) => {
+    Object.assign(state, { businesses: d.businesses, records: d.records, docs: d.docs, activity: d.activity, tombstones: d.tombstones });
+    if (!state.businesses.some(b => b.id === state.currentBusinessId)) state.currentBusinessId = state.businesses[0]?.id || null;
+    await S.flush();
+  };
 
   // Backup
   S.exportJSON = async (withFiles = true) => {
@@ -319,7 +334,9 @@ window.MOS = window.MOS || {};
   S.importJSON = async (text) => {
     const obj = JSON.parse(text);
     if (!obj || !obj.state || !Array.isArray(obj.state.businesses)) throw new Error('Marketing OS のバックアップ形式ではありません');
+    const keepSync = state.settings.sync; // sync connection belongs to this device, not to the backup
     state = migrate(obj.state); delete state.settings.apiKey;
+    if (keepSync) state.settings.sync = keepSync; else delete state.settings.sync;
     for (const [k, f] of Object.entries(obj.files || {})) {
       const blob = b64ToBlob(f.data, f.type); try { blob.name = f.name; } catch (e) { }
       await idbPut('files', k, new File([blob], f.name || k, { type: f.type }));
@@ -328,6 +345,7 @@ window.MOS = window.MOS || {};
   };
   S.resetAll = async () => {
     const keep = state.settings; state = blankState(); state.settings = keep;
+    if (keep.sync) keep.sync = { enabled: false }; // otherwise the next sync would bring everything back from Google Drive
     for (const [k] of await idbAll('files')) await idbDel('files', k);
     await S.flush(); M.emit('biz-changed');
   };

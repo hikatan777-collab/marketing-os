@@ -84,7 +84,7 @@
       h('button.btn.ghost.icon-btn.menu-btn', { 'aria-label': 'メニュー', on: { click: () => document.getElementById('sidebar').classList.toggle('open') } }, '☰'),
       h('button.btn.ghost.icon-btn.collapse-btn', { title: 'サイドバーの開閉', 'aria-label': 'サイドバーの開閉', on: { click: () => { S.setSetting('navCollapsed', !S.settings().navCollapsed); M.applyTheme(); } } }, '⇤'),
       sel, mode ? UI.badge(mode === 'operate' ? '運用改善モード' : '戦略構築モード', 'info') : null,
-      h('span.spacer'), search, status,
+      h('span.spacer'), search, status, M.Sync?.topbarButton(),
       h('button.btn.sm', { title: '用語をすぐに調べる', on: { click: () => glossaryQuick() } }, '📖 用語'),
       bell, prof].filter(Boolean));
     updateSaveStatus();
@@ -170,5 +170,6 @@
     if (navigator.storage?.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { M.storagePersisted = !!p; }).catch(() => { });
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); M.installPrompt = e; if (M.parseHash().name === 'settings') M.render(); });
     M.render();
+    if (M.Sync && !window.MOS_DB_NAME) M.Sync.init(); // PC ⇄ phone sync through Google Drive (when connected)
   })();
 })(window.MOS);

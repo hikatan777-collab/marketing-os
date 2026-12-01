@@ -40,15 +40,16 @@
             : M.installPrompt ? h('div.row', h('button.btn.primary', { on: { click: async () => { M.installPrompt.prompt(); const r = await M.installPrompt.userChoice; M.installPrompt = null; M.toast(r.outcome === 'accepted' ? 'インストールしました' : 'インストールを中止しました'); M.render(); } } }, '📲 アプリとしてインストール'), h('span.small.muted', 'ホーム画面にアイコンが追加されます'))
               : h('p.small', online ? 'Androidの Chrome で、右上の「︙」→「アプリをインストール」（または「ホーム画面に追加」）を選ぶと、アプリとして使えます。' : 'スマホで使うには、アプリをWebに公開する必要があります。手順は PUBLISH.md（アプリのフォルダ内）を参照してください。'),
           h('p.small', 'データの保護：', M.storagePersisted ? UI.badge('自動削除されない設定になっています', 'ok') : UI.badge('ブラウザの空き容量が少ないと削除される可能性があります', 'warn')),
-          h('p.small.muted', 'データはこの端末のブラウザの中だけに保存されます。PCとスマホのデータは自動ではつながりません。移すときは下の「バックアップを保存」→ もう一方の端末で「バックアップから復元」を使います。'));
+          h('p.small.muted', M.Sync?.enabled() ? 'データはこの端末のブラウザに保存され、下の「PCとスマホの同期」でGoogleドライブを通じてもう一方の端末とそろえられます。' : 'データはこの端末のブラウザの中に保存されます。PCとスマホでデータをそろえるには、下の「PCとスマホの同期」を使います。'));
       })(),
+      M.Sync ? M.Sync.settingsCard() : null,
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'バックアップと復元'),
         h('p.small', 'データはこのブラウザ（' + (S.persistMode === 'indexeddb' ? 'IndexedDB' : 'localStorage') + '）に保存され、ページ更新やPC再起動後も保持されます。ブラウザのデータ削除・故障に備え、定期的にバックアップを保存してください。'),
         h('p.small', '保存先：' + location.origin.replace('null', 'ファイル直接') + '（開いたアドレス・端末・ブラウザごとに別の保存場所です。例：PCの start.bat と、スマホの公開アドレスは別のデータ）'),
         h('p.small', '最終バックアップ：', st.lastBackup ? U.dt(st.lastBackup) : h('b', { style: { color: 'var(--warn)' } }, 'まだありません'), '　', sizeBox),
         h('div.row', h('button.btn.primary', { on: { click: () => exp(true) } }, 'バックアップを保存（添付ファイル含む）'), h('button.btn', { on: { click: () => exp(false) } }, 'バックアップを保存（データのみ）'), h('button.btn', { on: { click: imp } }, 'バックアップから復元'))),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'データのリセット'), h('p.small', 'すべての事業・データ・添付ファイルを削除します（設定は残ります）。'),
-        h('button.btn.danger', { on: { click: async () => { if (await M.confirm('すべての事業とデータ（' + S.state().records.length + '件・添付ファイル含む）を完全に削除します。\nこの操作は取り消せません。先にバックアップを保存しましたか？', 'すべて削除', true)) { await S.resetAll(); M.toast('すべてのデータを削除しました'); M.go('#/home'); } } } }, 'すべてのデータを削除')),
+        h('button.btn.danger', { on: { click: async () => { if (await M.confirm('すべての事業とデータ（' + S.state().records.length + '件・添付ファイル含む）を完全に削除します。\nこの操作は取り消せません。先にバックアップを保存しましたか？' + (M.Sync?.enabled() ? '\n※ Googleドライブとの同期は解除されます（ドライブ側のデータは残ります）。' : ''), 'すべて削除', true)) { await S.resetAll(); M.toast('すべてのデータを削除しました'); M.go('#/home'); } } } }, 'すべてのデータを削除')),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'Marketing OS について'), h('p.small', 'マーケティングを、感覚ではなく仕組みで回す。'), h('p.small.muted', 'データ形式 v1 ／ 設計資料：REQUIREMENTS.md ほか ／ テスト：tests.html')));
   });
 })(window.MOS);

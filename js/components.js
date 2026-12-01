@@ -387,7 +387,7 @@
       if (await M.confirm('「' + S.titleOf(rec) + '」を削除しますか？この操作は取り消せません。' + warn, '削除', true)) { S.remove(rec.id); m.close(); M.toast('削除しました'); }
     };
     const dup = () => { const d = U.clone(form.get()); d[def.titleField] = (d[def.titleField] || '') + '（コピー）'; delete d.attachments; m.close(); UI.recordDrawer(type, null, d); M.toast('複製しました。内容を確認して保存してください（添付ファイルは複製されません）'); };
-    const favBtn = rec ? h('button.btn' + (rec.fav ? '.primary' : ''), { title: 'お気に入り', 'aria-pressed': String(!!rec.fav), on: { click: () => { rec.fav = !rec.fav; S.save(); favBtn.classList.toggle('primary', rec.fav); favBtn.textContent = rec.fav ? '★ お気に入り' : '☆ お気に入り'; M._dirtyWhileModal = true; } } }, rec.fav ? '★ お気に入り' : '☆ お気に入り') : null;
+    const favBtn = rec ? h('button.btn' + (rec.fav ? '.primary' : ''), { title: 'お気に入り', 'aria-pressed': String(!!rec.fav), on: { click: () => { rec.fav = !rec.fav; rec.updatedAt = U.now(); S.save(); favBtn.classList.toggle('primary', rec.fav); favBtn.textContent = rec.fav ? '★ お気に入り' : '☆ お気に入り'; M._dirtyWhileModal = true; } } }, rec.fav ? '★ お気に入り' : '☆ お気に入り') : null;
     const m = M.modal({
       title: (rec ? '' : '新規 ') + def.label + (rec ? '：' + U.truncate(S.titleOf(rec), 30) : ''),
       body: h('div', tabs, body),

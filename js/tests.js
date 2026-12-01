@@ -81,6 +81,41 @@
   await t('統合', '事業間でデータが混在しない', () => { S.setCurrentBiz(B.id); const ok = S.list('r-customer').length === 0 && !S.listAll().some(r => JSON.stringify(r.data).includes('顧客インタビュー1')) && !S.hasDoc('swot'); S.setCurrentBiz(A.id); return ok && S.list('r-customer').length === 1; });
   await t('統合', '再読み込み後もデータが保持される（IndexedDBから再ロード）', async () => { const n = S.state().records.length; await S.flush(); await S.load(); return S.state().records.length === n && S.get(res.id)?.data.facts === '献立を考えるのが面倒'; });
   await t('統合', 'バックアップ→全削除→復元で元に戻る', async () => { const n = S.state().records.length; const json = await S.exportJSON(true); await S.resetAll(); const mid = S.state().records.length; await S.importJSON(json); return mid === 0 && S.state().records.length === n && !json.includes('sk-ant'); });
+  // ---------- Sync (PC ⇄ phone through Google Drive): merge rules ----------
+  {
+    const Y = M.Sync;
+    const rec = (id, upd, data = {}, bizId = 'b1') => ({ id, type: 'idea', bizId, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: upd, data, history: [] });
+    const biz = (id, upd, name) => ({ id, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: upd, data: { name } });
+    const pc = { businesses: [biz('b1', '2026-02-01', 'PC名')], records: [rec('r1', '2026-03-01', { title: 'PCで新しく編集' }), rec('r2', '2026-01-05', { title: 'PCだけ' }), rec('r4', '2026-01-01', { title: '参照元', links: ['r3'] })], docs: { b1: { swot: { a: 1, _updatedAt: '2026-01-01' } } }, activity: [{ at: '2026-01-02', bizId: 'b1', text: 'x' }], tombstones: {} };
+    const phone = { businesses: [biz('b1', '2026-02-02', 'スマホ名')], records: [rec('r1', '2026-02-01', { title: '古い' }), rec('r3', '2026-01-06', { title: 'スマホで削除予定' })], docs: { b1: { swot: { a: 2, _updatedAt: '2026-04-01' } } }, activity: [{ at: '2026-01-02', bizId: 'b1', text: 'x' }, { at: '2026-01-03', bizId: 'b1', text: 'y' }], tombstones: { r3: '2026-05-01' } };
+    const m = Y.merge(pc, phone);
+    await t('同期', '同じデータは新しく保存した方が残り、片方だけのデータは両方に残る', () => {
+      assert(m.records.find(r => r.id === 'r1').data.title === 'PCで新しく編集', 'r1');
+      assert(m.records.some(r => r.id === 'r2'), 'r2 lost');
+      assert(m.businesses[0].data.name === 'スマホ名', 'biz newer');
+      assert(m.docs.b1.swot.a === 2, 'doc newer');
+      assert(m.activity.length === 2, 'activity dedupe ' + m.activity.length);
+    });
+    await t('同期', '削除はもう一方の端末にも反映され、参照も外れる', () => {
+      assert(!m.records.some(r => r.id === 'r3'), 'r3 should be deleted');
+      assert(m.records.find(r => r.id === 'r4').data.links.length === 0, 'reference not cleaned');
+      const m2 = Y.merge(m, { businesses: [], records: [], docs: {}, activity: [], tombstones: { b1: '2026-06-01' } });
+      assert(!m2.businesses.length && !m2.records.length && !m2.docs.b1, 'biz deletion should remove its records/docs');
+    });
+    await t('同期', 'どちらの端末で合わせても同じ結果になる（同期が往復し続けない）', () => Y.hash(Y.merge(pc, phone)) === Y.hash(Y.merge(phone, pc)) && Y.hash(Y.merge(m, m)) === Y.hash(m));
+    await t('同期', '削除・事業削除の記録が残る', () => {
+      const b = S.createBiz({ name: '同期テスト' }); const r = S.create('idea', { title: 'del' });
+      S.remove(r.id); assert(S.state().tombstones[r.id], 'record tombstone');
+      const r2 = S.create('idea', { title: 'del2' }); S.removeBiz(b.id);
+      return !!(S.state().tombstones[b.id] && S.state().tombstones[r2.id]);
+    });
+    await t('同期', '接続していない状態では同期しない（設定が必要な場合は「準備中」と表示）', () => {
+      assert(!Y.enabled(), 'should be off');
+      const card = Y.settingsCard();
+      return Y.configured() ? /接続して同期/.test(card.textContent) : /準備中/.test(card.textContent);
+    });
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];
