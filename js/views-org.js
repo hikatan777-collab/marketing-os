@@ -17,7 +17,17 @@
     return out.map(m => (me && m.email === low(me.email) ? Object.assign(m, { name: m.name || me.name || '' }) : m));
   };
   T.me = () => low(M.Auth?.current()?.email);
-  T.nameOf = (email) => { const m = T.members().find(x => x.email === low(email)); return (m && m.name) || String(email || '').split('@')[0]; };
+  // the registered name (member document field `name`; for me, the Google profile name when none); otherwise the part before @
+  T.nameOf = (email) => { const m = T.members().find(x => x.email === low(email)); return String((m && m.name) || '').trim() || String(email || '').split('@')[0]; };
+  // my entry in the organization's member list (null when working alone or the list is not loaded yet)
+  T.myMember = () => { const me = T.me(); const list = (M.Cloud?.enabled() && S.settings().cloud?.members) || []; return (me && list.find(m => low(m.email) === me)) || null; };
+  // team mode and my name is not registered in the organization yet
+  T.needsName = () => { const m = T.myMember(); return !!m && !String(m.name || '').trim(); };
+  T.nameNotice = () => T.needsName() && M.Cloud?.editName
+    ? h('div.sugg.info', 'あなたの名前を登録してください。担当者を選ぶときやチームの画面で、メールアドレスの代わりに表示されます。', ' ', h('button.btn.sm', { on: { click: () => M.Cloud.editName(T.me()) } }, '✎ 名前を登録'))
+    : null;
+  // who may change whose name: everyone their own, admins anyone's
+  T.canEditName = (email) => !!M.Cloud?.enabled() && !!M.Cloud.editName && (low(email) === T.me() || S.settings().cloud?.role === 'admin');
   // the value stored in 担当者: an e-mail (picked from members) or older free text
   T.keyOf = (owner) => {
     const v = low(owner); if (!v) return '';
@@ -32,8 +42,9 @@
     const ms = T.members(); const key = T.keyOf(value);
     const sel = h('select',
       h('option', { value: '' }, '—（未設定）'),
-      ms.map(m => h('option', { value: m.email, selected: key === m.email }, T.nameOf(m.email) + (m.email === T.me() ? '（自分）' : '') + '　' + m.email)),
-      key && !ms.some(m => m.email === key) ? h('option', { value: String(value), selected: true }, String(value) + '（メンバー外）') : null,
+      // shown by name (the value stays the e-mail, so saved data does not change); the e-mail only while no name is registered
+      ms.map(m => h('option', { value: m.email, selected: key === m.email }, T.nameOf(m.email) + (m.email === T.me() ? '（自分）' : '') + (String(m.name || '').trim() ? '' : '　' + m.email))),
+      key && !ms.some(m => m.email === key) ? h('option', { value: String(value), selected: true }, T.label(value) + '（メンバー外）') : null,
       h('option', { value: '__other' }, '✎ 名前を入力…'));
     sel.addEventListener('change', async () => {
       if (sel.value !== '__other') return set(sel.value || null);
@@ -99,10 +110,11 @@
     const st = M.page._team = M.page._team || { scope: 'all', open: null };
     const items = T.work(st.scope);
     const ms = T.members();
-    const groups = ms.map(m => ({ key: m.email, label: T.nameOf(m.email) + (m.email === T.me() ? '（自分）' : ''), sub: m.email, role: m.role, items: items.filter(r => T.keyOf(r.data.owner) === m.email) }));
+    // shown by name; the e-mail only while the person has no registered name
+    const groups = ms.map(m => ({ key: m.email, member: true, label: T.nameOf(m.email) + (m.email === T.me() ? '（自分）' : ''), sub: String(m.name || '').trim() ? '' : m.email, role: m.role, items: items.filter(r => T.keyOf(r.data.owner) === m.email) }));
     const others = {};
     items.forEach(r => { const k = T.keyOf(r.data.owner); if (k && !ms.some(m => m.email === k)) (others[k] = others[k] || []).push(r); });
-    Object.entries(others).forEach(([k, list]) => groups.push({ key: k, label: k, sub: 'メンバー外', items: list }));
+    Object.entries(others).forEach(([k, list]) => groups.push({ key: k, label: T.label(k), sub: 'メンバー外', items: list }));
     groups.push({ key: '', label: '未割り当て', sub: '担当者が決まっていない', items: items.filter(r => !T.keyOf(r.data.owner)) });
     groups.forEach(g => { g.items.sort(sortByDue); g.s = T.summarize(g.items); });
 
@@ -112,7 +124,9 @@
       const open = st.open === g.key;
       return h('div.card.team-card' + (g.s.overdue ? '.has-overdue' : ''),
         h('div.row', { style: { justifyContent: 'space-between', gap: '8px' } },
-          h('div', h('b', g.label), ' ', g.role ? UI.badge(g.role === 'admin' ? '管理者' : 'メンバー', g.role === 'admin' ? 'info' : '') : null, h('div.small.muted', g.sub)),
+          h('div', h('b', g.label), ' ', g.role ? UI.badge(g.role === 'admin' ? '管理者' : 'メンバー', g.role === 'admin' ? 'info' : '') : null,
+            g.member && T.canEditName(g.key) ? h('button.btn.sm.ghost', { title: g.key === T.me() ? 'あなたの名前を登録・変更' : 'この人の名前を登録・変更', on: { click: () => M.Cloud.editName(g.key) } }, '✎ 名前') : null,
+            g.sub ? h('div.small.muted', g.sub) : null),
           h('div.team-num', h('b', g.items.length), h('span.small', '件'))),
         h('div.row', { style: { gap: '6px', marginTop: '8px' } },
           UI.badge('期限切れ ' + g.s.overdue, g.s.overdue ? 'bad' : ''), UI.badge('今日 ' + g.s.today, g.s.today ? 'warn' : ''), UI.badge('今週 ' + g.s.week, g.s.week ? 'info' : ''),
@@ -124,7 +138,7 @@
     };
     const solo = !M.Cloud?.enabled();
     return h('div', UI.pageHead('チームの仕事', 'メンバーごとの担当タスク・施策と期限です。完了・中止・保留のものは含みません。', [scopeBtn('all', 'すべての事業'), S.currentBiz() ? scopeBtn('biz', '選択中の事業だけ') : null]),
-      solo ? h('div.sugg.info', '今はあなた1人で使っています。「設定 → チーム（組織）でデータを共有」で組織を作るかメンバーに加わると、全員の仕事がここに並びます。') : null,
+      solo ? h('div.sugg.info', '今はあなた1人で使っています。「設定 → チーム（組織）でデータを共有」で組織を作るかメンバーに加わると、全員の仕事がここに並びます。') : T.nameNotice(),
       h('div.grid.g4', UI.stat('担当中の仕事', items.length + '件'), UI.stat('期限切れ', T.summarize(items).overdue + '件'), UI.stat('今週が期限', T.summarize(items).week + T.summarize(items).today + '件'), UI.stat('未割り当て', groups[groups.length - 1].items.length + '件')),
       h('div.card', { style: { marginTop: '14px' } }, h('h3', '仕事量（担当中の件数）'), chart, h('p.small.muted', '赤いバー＝期限切れの仕事がある人。多い人から少ない人へ割り当て直すときの目安にしてください。')),
       h('div.team-grid', { style: { marginTop: '14px' } }, groups.filter(g => g.items.length || g.key).map(card)));

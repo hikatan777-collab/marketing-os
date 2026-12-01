@@ -80,7 +80,7 @@
     const notes = M.notifications();
     const bell = h('button.btn.ghost.icon-btn', { title: '通知', 'aria-label': '通知 ' + notes.length + '件', on: { click: () => showNotifications(notes) } }, '🔔', notes.length ? h('span.dot', notes.length) : null);
     const acct = M.Auth?.current();
-    const user = S.settings().userName || acct?.name || '';
+    const user = (M.Cloud?.enabled() && M.Team?.myMember?.()?.name) || S.settings().userName || acct?.name || '';
     const prof = h('button.btn.ghost.icon-btn', { title: acct ? 'アカウント：' + acct.email : 'プロフィール', on: { click: async () => {
       if (acct) return M.modal({ kind: 'dialog', title: 'アカウント', body: M.Auth.accountBody() });
       const n = await M.prompt('プロフィール', '表示名（このPC内のみ）', user); if (n !== null) { S.setSetting('userName', n); M.render(); }

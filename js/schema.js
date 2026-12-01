@@ -333,9 +333,11 @@
     fields: [
       f('title', 'タスク名', 'text', { required: true, full: true }),
       links('initiative', '関連施策', ['initiative']), sel('status', '状態', O.taskStatus),
-      f('owner', '担当者', 'member'), f('due', '期限', 'date'), sel('priority', '優先度', O.importance), T('note', 'メモ', { full: true }),
+      f('owner', '担当者', 'member'),
+      f('date', '予定日', 'date', { help: 'カレンダーに表示する日（新しく登録すると今日の日付が入ります。空欄なら期限の日に表示）' }),
+      f('due', '期限', 'date'), sel('priority', '優先度', O.importance), T('note', 'メモ', { full: true }),
     ],
-    list: ['title', 'status', 'owner', 'due', 'priority'],
+    list: ['title', 'status', 'owner', 'date', 'due', 'priority'],
   });
   def('budget', {
     label: '予算項目', route: 'budget',

@@ -1,0 +1,67 @@
+/* Marketing OS — calendar (phone month grid with dots, legend swatches). Colors only from the variables in css/app.css */
+
+/* ---- colored dots: one per kind of plan ---- */
+.cal-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--primary); }
+.k-init.cal-dot { background: var(--primary); }
+.k-task.cal-dot { background: var(--text-3); }
+.k-due.cal-dot { background: var(--warn); }
+.k-pub.cal-dot, .k-done.cal-dot { background: var(--ok); }
+.k-exp.cal-dot, .k-goal.cal-dot { background: var(--bad); }
+.k-g.cal-dot { background: var(--text-3); background: color-mix(in srgb, var(--primary) 55%, var(--bad)); } /* purple-ish, like the G labels */
+
+/* ---- legend under the calendar: pale swatches = the label colors on PC ---- */
+.cal-legend i { border: 1px solid var(--border); }
+.cal-legend i.k-init { background: var(--primary-weak); }
+.cal-legend i.k-task { background: var(--surface-2); }
+.cal-legend i.k-due { background: var(--warn-weak); }
+.cal-legend i.k-pub { background: var(--ok-weak); }
+.cal-legend i.k-exp { background: var(--bad-weak); }
+.cal-legend i.k-g { background: var(--gcal-weak, var(--ok-weak)); }
+
+/* ---- phone month grid ---- */
+.cal-m { margin-top: 8px; }
+.cal-m-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.cal-m-wd { text-align: center; font-size: 12px; color: var(--text-3); padding: 2px 0 4px; }
+.cal-m-wd.sun { color: var(--bad); }
+.cal-m-wd.sat { color: var(--primary); }
+.cal-m-day {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  min-width: 0; min-height: 48px; padding: 5px 0 4px; margin: 0;
+  font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+button.cal-m-day:active { background: var(--surface-2); }
+.cal-m-day.out { background: var(--surface-2); color: var(--text-3); cursor: default; opacity: .6; }
+.cal-m-day.sun .cal-m-num { color: var(--bad); }
+.cal-m-day.sat .cal-m-num { color: var(--primary); }
+.cal-m-num { font-size: 14px; line-height: 20px; min-width: 22px; text-align: center; border-radius: 11px; }
+.cal-m-day.today .cal-m-num { background: var(--primary-fill); color: #fff; font-weight: 700; }
+.cal-m-day.sel { border: 2px solid var(--primary); background: var(--primary-weak); padding: 4px 0 3px; }
+.cal-m-dots { display: flex; align-items: center; justify-content: center; gap: 3px; height: 9px; }
+.cal-m-more { font-size: 10px; line-height: 9px; font-weight: 700; color: var(--text-3); }
+.cal-m-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* the chosen day's plans */
+.cal-m-list { margin-top: 14px; }
+.cal-m-head { font-size: 15px; margin: 0 0 6px; color: var(--text); }
+.cal-m-head.today { color: var(--primary); }
+.cal-m-ev {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 6px; padding: 10px 12px;
+  text-align: left; font: inherit; font-size: 14px; color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere;
+}
+button.cal-m-ev { cursor: pointer; }
+.cal-m-ev .cal-dot { width: 9px; height: 9px; }
+.cal-m-label { flex: 1; min-width: 0; }
+.cal-m-go { flex: none; white-space: nowrap; }
+
+/* on phones the legend shows the dots used in the grid */
+@media (max-width: 760px) {
+  .cal-legend i { width: 9px; height: 9px; border: 0; border-radius: 50%; }
+  .cal-legend i.k-init { background: var(--primary); }
+  .cal-legend i.k-task { background: var(--text-3); }
+  .cal-legend i.k-due { background: var(--warn); }
+  .cal-legend i.k-pub { background: var(--ok); }
+  .cal-legend i.k-exp { background: var(--bad); }
+  .cal-legend i.k-g { background: var(--text-3); background: color-mix(in srgb, var(--primary) 55%, var(--bad)); }
+}

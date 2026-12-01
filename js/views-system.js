@@ -33,7 +33,15 @@
       M.Auth?.current() ? h('div.card', { style: { marginBottom: '14px' } }, h('h2', 'ログイン中のGoogleアカウント'), M.Auth.accountBody()) : null,
       h('div.card', h('h2', '表示'), h('div.form-grid',
         h('div.field', h('label.fl', 'テーマ'), theme),
-        h('div.field', h('label.fl', '表示名'), (() => { const i = h('input', { type: 'text', value: st.userName || '', placeholder: 'このPC内のみで使用' }); i.addEventListener('change', () => { S.setSetting('userName', i.value.trim()); M.render(); }); return i; })()),
+        // team mode: your name in the organization (member document; shown to everyone instead of the e-mail). Alone: this device only
+        M.Cloud?.enabled() && M.Auth?.current() && M.Cloud.setName
+          ? h('div.field', h('label.fl', '表示名（組織のメンバーに表示）'), (() => {
+            const cur = String(M.Team?.myMember()?.name || '').trim();
+            const i = h('input', { type: 'text', value: cur, maxlength: M.Cloud.NAME_MAX || 40, placeholder: '例：山田 太郎（' + (M.Cloud.NAME_MAX || 40) + '文字まで）' });
+            i.addEventListener('change', () => { M.Cloud.setName(M.Team.me(), i.value).then(() => { M.toast(i.value.trim() ? '名前を登録しました' : '名前を消しました'); M.render(); }).catch(e => { M.toast(e.message, 5000); i.value = cur; }); });
+            return h('div', i, M.Team?.needsName() ? h('p.small', { style: { margin: '4px 0 0', color: 'var(--primary)' } }, 'あなたの名前を登録してください。担当者やチームの画面で、メールアドレスの代わりに表示されます。') : null);
+          })())
+          : h('div.field', h('label.fl', '表示名'), (() => { const i = h('input', { type: 'text', value: st.userName || '', placeholder: 'このPC内のみで使用' }); i.addEventListener('change', () => { S.setSetting('userName', i.value.trim()); M.render(); }); return i; })()),
         h('div.field', h('label.fl', 'キーボード操作'), h('p.small', 'Ctrl+K：全体検索　Esc：ダイアログを閉じる　Tab：項目移動')))),
       (() => {
         const standalone = window.matchMedia?.('(display-mode: standalone)').matches;

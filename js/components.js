@@ -30,6 +30,18 @@
     meta ? h('span.meta', meta) : null,
     opts.progress != null ? h('div.progress', h('div', { style: { width: Math.max(0, Math.min(100, opts.progress)) + '%', background: opts.progress >= 100 ? 'var(--ok)' : opts.progress < 70 ? 'var(--warn)' : 'var(--primary)' } })) : null);
 
+  // big number tile for the top of a dashboard. value null/'' = not measured → "—" (never 0, D-02).
+  // o: { label, value, unit, sub, href, linkLabel, tone: 'blue'|'green'|'orange'|'red'|'gray', icon, progress }
+  UI.kpiTile = (o) => {
+    const missing = o.value == null || o.value === '';
+    return h('a.kpi-tile' + (o.tone ? '.t-' + o.tone : ''), { href: o.href || 'javascript:void 0' },
+      h('div.kpi-top', h('span.kpi-label', o.label), o.icon ? h('span.kpi-icon', { 'aria-hidden': 'true' }, o.icon) : null),
+      h('div.kpi-value' + (missing ? '.unmeasured' : ''), missing ? '—' : String(o.value), !missing && o.unit ? h('small', o.unit) : null),
+      o.progress != null ? h('div.progress', h('div', { style: { width: Math.max(0, Math.min(100, o.progress)) + '%', background: UI.rateColor(o.progress) } })) : null,
+      h('div.kpi-sub', o.sub || ' '),
+      o.linkLabel ? h('div.kpi-link', o.linkLabel + ' →') : null);
+  };
+
   UI.badge = (text, cls = '') => h('span.badge' + (cls ? '.' + cls : ''), text);
 
   // achievement-rate color (KPI tables and charts): 100%以上＝緑、70〜99%＝橙、70%未満＝赤
@@ -85,12 +97,50 @@
     new Set([...Object.keys(before || {}), ...Object.keys(after || {})]).forEach(k => { if (!sameVal(before?.[k], after?.[k])) out[k] = after?.[k] === undefined ? null : after[k]; });
     return out;
   };
+  // ---------- status pills: one color per status value on every page (DESIGN_RULES 3) ----------
+  // gray = not started, blue = in progress, green = done, orange = on hold / provisional, red = stopped / high
+  UI.STATUS_TONE = {
+    gray: ['未着手', 'アイデア', '未対応', '未検証', '未確認', '未確定', '企画', '新規', '予定', '見込み', 'サブターゲット', 'なし', '低'],
+    blue: ['進行中', '対応中', '実行中', '調査中', '検証中', '準備中', '制作中', '原因調査中', '対策中', '検証準備中', '検討中', 'レビュー', '問い合わせ', '商談中', '見積・提案'],
+    green: ['完了', '確認済み', '確定', '採用', '支持された', '解決', '公開済み', '継続', 'メインターゲット', '施策化済み', '成約', 'リピート'],
+    orange: ['保留', '仮設定', '要再確認', '改善して再検証', 'データ不足で保留', '見送り', '中'],
+    red: ['中止', '不採用', '棄却された', '非ターゲット', '失注', '高'],
+  };
+  const TONE_CLASS = { gray: '', blue: 'info', green: 'ok', orange: 'warn', red: 'bad' };
+  UI.statusTone = (v) => Object.keys(UI.STATUS_TONE).find(k => UI.STATUS_TONE[k].includes(String(v ?? '').trim())) || 'gray';
   UI.statusBadge = (v) => {
-    if (!v) return h('span.muted', '—');
-    const ok = ['完了', '確認済み', '確定', '採用', '支持された', '解決', '公開済み', '継続', 'メインターゲット'];
-    const warn = ['調査中', '実行中', '検証中', '仮設定', '準備中', '要再確認', '原因調査中', '対策中', '改善して再検証', '制作中', '検証準備中', '進行中', 'レビュー'];
-    const bad = ['中止', '不採用', '棄却された', '非ターゲット'];
-    return UI.badge(v, ok.includes(v) ? 'ok' : warn.includes(v) ? 'warn' : bad.includes(v) ? 'bad' : (v === '高' ? 'bad' : ''));
+    if (U.isBlank(v)) return h('span.muted', '—');
+    const cls = TONE_CLASS[UI.statusTone(v)];
+    return h('span.badge.st' + (cls ? '.' + cls : ''), String(v));
+  };
+  // finished work (overdue dates are not shown in red for these)
+  UI.DONE_STATUS = ['完了', '中止', '解決', '公開済み', '成約', '失注', '不採用', '支持された', '棄却された'];
+  UI.isDone = (r) => !!r && [r.data?.status, r.data?.stage].some(s => UI.DONE_STATUS.includes(s));
+
+  // assignee: small round avatar with the initial + name. Same person → same color.
+  UI.person = (owner) => {
+    const name = M.Team ? M.Team.label(owner) : String(owner || '').trim();
+    if (U.isBlank(owner) || !name || name === '—') return h('span.muted', '—');
+    const key = M.Team?.keyOf ? M.Team.keyOf(owner) : String(owner);
+    let n = 0; for (const ch of String(key)) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+    return h('span.person', { title: name }, h('span.av.av' + (n % 4), { 'aria-hidden': 'true' }, Array.from(name)[0]), h('span.person-name', name));
+  };
+
+  // compact date: 11/30 this year, 2025/11/30 otherwise. due dates in the past (and not finished) are red with ⚠
+  UI.DUE_KEYS = ['due', 'nextDate', 'deadline'];
+  UI.shortDate = (v) => {
+    const m = String(v || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+    if (!m) return String(v || '');
+    const thisYear = m[1] === U.today().slice(0, 4);
+    return m[3] ? (thisYear ? '' : m[1] + '/') + Number(m[2]) + '/' + Number(m[3]) : m[1] + '/' + Number(m[2]);
+  };
+  UI.dateCell = (v, opts = {}) => {
+    if (U.isBlank(v)) return h('span.muted', '—');
+    const s = String(v).slice(0, 10);
+    const overdue = !!opts.due && /^\d{4}-\d{2}-\d{2}$/.test(s) && s < U.today() && !UI.isDone(opts.rec);
+    return overdue
+      ? h('span.date.overdue', { title: s + '（期限切れ）' }, h('span', { 'aria-hidden': 'true' }, '⚠ '), UI.shortDate(s), h('span.sr-only', '（期限切れ）'))
+      : h('span.date', { title: s }, UI.shortDate(s));
   };
 
   UI.recordLink = (id) => {
@@ -109,10 +159,12 @@
     if (U.isBlank(v)) return h('span.muted', '—');
     switch (fd.type) {
       case 'number': return U.fmt(U.num(v));
-      case 'member': return M.Team ? M.Team.label(v) : String(v);
+      case 'member': return UI.person(v);
+      case 'date': return UI.dateCell(v, { due: UI.DUE_KEYS.includes(fd.key), rec: r });
+      case 'month': return h('span.date', UI.shortDate(v));
       case 'tags': case 'multiselect': return h('span', (v || []).map(t => h('span.tag', t)));
       case 'links': return h('span', v.slice(0, 3).map(id => h('div.small', UI.recordLink(id))), v.length > 3 ? h('span.muted.small', ' 他' + (v.length - 3)) : null);
-      case 'select': return ['status', 'importance', 'progress', 'verify', 'decision', 'priority', 'urgency'].includes(fd.key) ? UI.statusBadge(v) : String(fd.labels?.[v] || v);
+      case 'select': return ['status', 'importance', 'progress', 'verify', 'decision', 'priority', 'urgency', 'stage'].includes(fd.key) ? UI.statusBadge(v) : String(fd.labels?.[v] || v);
       case 'rating': return '★'.repeat(U.num(v) || 0) + '☆'.repeat(5 - (U.num(v) || 0));
       case 'url': return UI.safeUrl(v) ? h('a', { href: UI.safeUrl(v), target: '_blank', rel: 'noopener noreferrer' }, U.truncate(v, 30)) : U.truncate(String(v), 30);
       case 'ice': { const s = M.Calc.ice(v); return s == null ? h('span.muted', '—') : h('b', s.toFixed(1)); }
@@ -323,7 +375,7 @@
   UI.form = (fields, data, opts = {}) => {
     data = Object.assign({}, data);
     let base = U.clone(data); // the values when the form was opened (or last saved)
-    const el = h('div');
+    const el = h('div.form');
     const basicKeys = opts.type && M.BASIC_FIELDS[opts.type];
     const filled = (fd) => !U.isBlank(data[fd.key]) && !(fd.type === 'ice' && M.Calc.ice(data[fd.key]) == null);
     const isBasic = (fd) => !basicKeys || fd.required || basicKeys.includes(fd.key) || filled(fd);
@@ -338,7 +390,7 @@
         if (sec.title) el.appendChild(sec.title); el.appendChild(sec.grid); sections.push(sec);
       }
       const kind = fd.kind ? UI.KIND[fd.kind] : null;
-      const label = h('label.fl', fd.label, fd.required ? h('span', { style: { color: 'var(--bad)' } }, ' *') : null, kind ? h('span.badge.' + kind[1], { style: { marginLeft: '6px' } }, kind[0]) : null, UI.termTip(fd.label));
+      const label = h('label.fl', fd.label, fd.required ? h('span.req', '必須') : null, kind ? h('span.badge.' + kind[1], { style: { marginLeft: '6px' } }, kind[0]) : null, UI.termTip(fd.label));
       const fdx = Object.assign({}, fd, { placeholder: fd.placeholder || M.example(opts.type || '', fd.key) });
       let input;
       if (fd.type === 'computed') {
@@ -435,7 +487,7 @@
       addTab('hist', '更新履歴', () => h('div',
         h('p.small.muted', '作成: ' + U.dt(rec.createdAt) + '　最終更新: ' + U.dt(rec.updatedAt)),
         (rec.history || []).length ? h('div.list', rec.history.map(hh => h('div.list-item', h('div.grow',
-          h('div.small', U.dt(hh.at) + (hh.by ? '（' + hh.by + '）' : '') + '　変更: ' + hh.fields.map(k => def.fields.find(f => f.key === k)?.label || k).join('、')),
+          h('div.small', U.dt(hh.at) + (hh.by ? '（' + (M.Team?.label ? M.Team.label(hh.by) : hh.by) + '）' : '') + '　変更: ' + hh.fields.map(k => def.fields.find(f => f.key === k)?.label || k).join('、')),
           h('div.small.muted', Object.entries(hh.before).map(([k, v]) => (def.fields.find(f => f.key === k)?.label || k) + '（変更前）: ' + U.truncate(Array.isArray(v) ? v.length + '件' : (v ?? '空欄'), 60)).join(' / ')))))) : h('p.muted', '変更履歴はまだありません。')));
     }
     const save = (close = true) => {
@@ -466,7 +518,7 @@
       body: h('div', tabs, body),
       foot: [
         rec ? h('div.row', h('button.btn.danger', { on: { click: del } }, '削除'), h('button.btn', { on: { click: dup } }, '複製'), favBtn) : h('span'),
-        h('div.row', ...extra, h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => save() } }, '保存'))]
+        h('div.row', ...extra, h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary.btn-save', { on: { click: () => save() } }, '保存'))]
     });
     openForms.add({ form, anchor: m.el });
     show('form');

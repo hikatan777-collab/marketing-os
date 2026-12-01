@@ -93,10 +93,15 @@
   // account card for Settings / the profile button
   A.accountBody = () => {
     const u = A.current(); if (!u) return h('p.small', 'ログインしていません（ファイルを直接開いた状態）。');
+    // team mode: the name registered in the organization (what the other members see)
+    const team = !!(M.Cloud?.enabled() && M.Cloud.editName && M.Team);
+    const shown = (team ? M.Team.nameOf(u.email) : u.name) || u.email;
     return h('div',
       h('div.row', { style: { gap: '12px' } },
-        u.picture ? h('img', { src: u.picture, alt: '', referrerpolicy: 'no-referrer', style: { width: '44px', height: '44px', borderRadius: '50%' } }) : h('span.avatar', (u.name || u.email).slice(0, 1)),
-        h('div', h('b', u.name || u.email), h('div.small.muted', u.email))),
+        u.picture ? h('img', { src: u.picture, alt: '', referrerpolicy: 'no-referrer', style: { width: '44px', height: '44px', borderRadius: '50%' } }) : h('span.avatar', shown.slice(0, 1)),
+        h('div', h('b', shown), h('div.small.muted', u.email)),
+        team ? h('button.btn.sm', { title: '組織のメンバーに表示される名前を登録・変更', on: { click: () => M.Cloud.editName(u.email) } }, '✎ 名前') : null),
+      team && M.Team.needsName() ? h('p.small', { style: { margin: '8px 0 0', color: 'var(--primary)' } }, 'あなたの名前を登録してください。担当者やチームの画面で、メールアドレスの代わりに表示されます。') : null,
       h('div.row', { style: { marginTop: '12px' } }, h('button.btn', { on: { click: () => A.logout() } }, 'ログアウト（別のアカウントに切り替え）')),
       h('p.small.muted', { style: { marginTop: '8px' } }, 'ドライブ同期・Googleカレンダー・ToDo・Gmailとの連動も、このアカウントで行います。別のアカウントで連動するときは、ログアウトしてそのアカウントでログインし直してください。'));
   };

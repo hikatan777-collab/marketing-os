@@ -1,7 +1,7 @@
 rules_version = '2';
 // Marketing OS — who may read / write the shared data (Cloud Firestore security rules)
 // orgs/{orgId}                    : the organization (name, createdBy). Invite only: not created from the app
-// orgs/{orgId}/members/{email}    : members (role: 'admin' | 'member'). Lower-case e-mail as the document id
+// orgs/{orgId}/members/{email}    : members (role: 'admin' | 'member', name: display name). Lower-case e-mail as the document id
 // orgs/{orgId}/items/{itemId}     : the shared data (businesses, records, analysis sheets, deletions)
 // orgs/{orgId}/files/{chunkId}    : attachments, split into chunks
 // users/{email}                   : which organization a person belongs to (written by the person or an admin)
@@ -37,6 +37,10 @@ service cloud.firestore {
         // only admins manage members (and cannot change or remove themselves)
         allow create: if admin(org) && request.resource.data.role in ['admin', 'member'];
         allow update: if admin(org) && email != me() && request.resource.data.role in ['admin', 'member'];
+        // every member (admins too) may change their own display name, and nothing else
+        allow update: if member(org) && email == me()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+                      && request.resource.data.name is string && request.resource.data.name.size() <= 40;
         allow delete: if admin(org) && email != me();
       }
       match /items/{item} {

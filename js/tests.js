@@ -92,6 +92,18 @@
     const fv = fit && JSON.parse(fit.json).doc._versions;
     return fit && CL.byteSize(fit.json) <= 900000 && fv.length < 30 && fv[0].v === 0 && CL.fitItem(big) === null && CL.fitItem(small) === small;
   });
+  await t('カレンダー', 'タスクは予定日に表示（空欄なら期限の日、期限が別の日なら⏰も）', () => {
+    const ev = M.taskEvents([{ id: 'a', data: { title: 'A', date: '2026-04-01', due: '2026-04-05', status: '未着手' } }, { id: 'b', data: { title: 'B', due: '2026-04-07', status: '完了' } }, { id: 'c', data: { title: 'C' } }]);
+    const a = ev.filter(e => e.id === 'a').map(e => e.date).sort().join(), b = ev.filter(e => e.id === 'b');
+    return a === '2026-04-01,2026-04-05' && b.length === 1 && b[0].date === '2026-04-07' && !ev.some(e => e.id === 'c');
+  });
+  await t('チーム', '担当者は登録した名前で表示（名前がなければメールの@より前）', () => {
+    const cl = S.settings().cloud, saveEnabled = M.Cloud.enabled;
+    S.state().settings.cloud = Object.assign({}, cl, { members: [{ email: 'a@example.com', role: 'member', name: '山田 太郎' }, { email: 'b@example.com', role: 'member', name: '' }] });
+    M.Cloud.enabled = () => true;
+    try { return M.Team.label('a@example.com') === '山田 太郎' && M.Team.label('b@example.com') === 'b'; }
+    finally { M.Cloud.enabled = saveEnabled; S.state().settings.cloud = cl; }
+  });
   await t('同期', '新しい組織はアプリから作れない（招待制）', async () => { try { await CL.createOrg('x'); return false; } catch (e) { return true; } });
 
   // ---------- Integration (§25) ----------
@@ -162,12 +174,14 @@
     const tk = S.create('task', { title: 'バナー作成', due: '2026-03-10', status: '完了', note: 'サイズ3種' });
     S.create('task', { title: '日付なし' });
     S.create('content', { title: '告知投稿', publishDate: 'not-a-date' });
-    await t('Google連動', 'Googleカレンダーに書き込む予定：施策の期間・期限（タスクはToDo側なので除外、不正な日付は除外）', () => {
+    await t('Google連動', 'Googleカレンダーに書き込む予定：施策の期間・期限、タスク（予定日・空欄なら期限の日。日付なし・不正な日付は除外）', () => {
       const ev = X.desiredEvents().filter(e => e.recId === ini.id || e.recId === tk.id);
       const period = ev.find(e => e.key === ini.id + ':period'), due = ev.find(e => e.key === ini.id + ':due');
       assert(period && period.from === '2026-03-01' && period.to === '2026-03-31' && period.fields.join() === 'start,end', 'period ' + JSON.stringify(period));
       assert(due && due.from === '2026-03-25', 'due');
-      assert(!ev.some(e => e.recId === tk.id), 'tasks must not be on the calendar');
+      const task = ev.find(e => e.key === tk.id + ':task');
+      assert(task && task.from === '2026-03-10' && task.fields.join() === 'date' && /✓タスク：バナー作成/.test(task.title), 'task ' + JSON.stringify(task));
+      assert(!X.desiredEvents().some(e => /日付なし/.test(e.title)), 'task without date');
       return !X.desiredEvents().some(e => /告知投稿/.test(e.title));
     });
     await t('Google連動', 'Google ToDo に送る内容（期限・完了・アプリのIDの目印）', () => {

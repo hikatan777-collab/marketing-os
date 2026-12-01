@@ -537,7 +537,7 @@
     content: ['title', 'medium', 'status', 'publishDate', 'copy', 'structure', 'result'],
     kpi: ['title', 'level', 'metricKey', 'target', 'actual', 'period'],
     initiative: ['title', 'category', 'status', 'priority', 'purpose', 'rationale', 'relStrategy', 'kpis', 'owner', 'due', 'ice'],
-    task: ['title', 'initiative', 'status', 'owner', 'due'],
+    task: ['title', 'initiative', 'status', 'owner', 'date', 'due'],
     customer: ['name', 'stage', 'owner', 'email', 'phone', 'value', 'nextAction', 'nextDate'],
     cashitem: ['title', 'kind', 'date', 'amount', 'repeat', 'until', 'status'],
     budget: ['title', 'category', 'month', 'planned', 'actual'],

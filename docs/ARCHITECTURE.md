@@ -74,6 +74,8 @@ orgs/{orgId}/files/{fileId_n}     { n, total, name, type, data(bytes) }   添付
 - ルール：firestore.rules（Firebase コンソールにも同じものを公開）。メンバーだけ読み書き、メンバー管理は管理者のみ（自分自身は変更・削除不可）。**新しい組織はアプリから作れない**（招待制、2026-12-01〜）。`users/{email}` は本人か、その人がメンバーになっている組織の管理者だけが書ける（別組織の人の乗っ取り不可）。items は kind/json/updatedAt が文字列・json 1MB 未満
 - 受け取り：`syncAt ≥ lastPull − 5秒` を runQuery（300件ずつ、並び順は syncAt → 文書名、続きは startAt カーソル。1回の送信の200件は同じ syncAt なので、時刻だけで区切ると取りこぼす）
 - 送信：`updatedAt > lastPush` かつ、他の人から届いたばかりでないもの（`seen`）を commit（200件・約8MBずつ、`syncAt` は REQUEST_TIME）。1件が約900KBを超えると古い版・履歴を減らし、それでも大きければその1件だけ送らずに知らせる
+- メンバーの名前：`orgs/{org}/members/{email}.name`（40文字まで）。本人は自分の name だけを変更でき（ルールで name 以外の変更を禁止）、管理者は全員分を変更できる。`C.setName` は updateMask で name だけを書く。一覧は `settings.cloud.members` に保存して `M.Team.label` で表示
+- タスクの予定日：記録 `task` の `date`（予定日）。Google カレンダーには `<id>:task` の終日予定として書き込み（チームでは担当が自分のものだけ）、Google 側の移動は `date` に反映
 - 自動同期：保存のあと、**共有データの中身（ハッシュ）が前回の同期から変わったときだけ**同期する（設定の保存では同期しない。以前は同期→保存→同期の繰り返しが起きていた）。ほかに20秒ごと・画面に戻ったとき・オンラインに戻ったとき
 - 「共有しない」で参加した端末は、その時点の ID を `cloud.privateIds` に記録し、それらと、その事業に属する記録は送らない
 - 「すべて削除」・バックアップの復元のあとは `lastPull`/`lastPush` を空にして組織のデータを最初から受け取り直す（復元してもこの端末の組織設定はバックアップのもので上書きしない）

@@ -24,36 +24,73 @@
   };
 
   // ---------- Calendar helper ----------
+  // events: [{ date | from + to, label, id (record) | url (Google), color, kind }]
+  // kind = the colored dot on phones: init 施策 / task タスク / done 完了 / due 期限 / pub 公開日 / exp 検証 / goal 目標期限 / g Google
+  const KIND_BY_COLOR = { 'var(--warn-weak)': 'due', 'var(--ok-weak)': 'pub', 'var(--bad-weak)': 'exp', 'var(--surface-2)': 'task' };
+  const kindOf = (e) => e.kind || (e.url && !e.id ? 'g' : KIND_BY_COLOR[e.color] || 'init');
+  // today in this device's time zone (U.today() is the UTC date, which is yesterday in Japan before 9 am)
+  const localDay = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  // tasks on the calendar: on their 予定日 (older tasks without one: on their 期限), plus ⏰ on the 期限 when it is another day
+  M.taskEvents = (rows) => rows.flatMap(r => {
+    const d = r.data || {}, done = d.status === '完了', day = d.date || d.due, t = S.titleOf(r);
+    return [
+      day ? { date: day, label: (done ? '✓' : '□') + t, id: r.id, color: done ? 'var(--ok-weak)' : 'var(--surface-2)', kind: done ? 'done' : 'task' } : null,
+      d.date && d.due && d.due !== d.date && !done ? { date: d.due, label: '⏰タスク期限：' + t, id: r.id, color: 'var(--warn-weak)', kind: 'due' } : null,
+    ].filter(Boolean);
+  });
   M.calendarView = (events, stKey) => {
     const st = M.page[stKey] = M.page[stKey] || (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
     const first = new Date(st.y, st.m, 1); const start = new Date(first); start.setDate(1 - first.getDay());
     const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
-    const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const key = localDay;
     const today = key(new Date());
     const nav = (delta) => { st.m += delta; if (st.m < 0) { st.m = 11; st.y--; } if (st.m > 11) { st.m = 0; st.y++; } M.render(); };
     const openEv = (e) => { if (e.id) UI.openRecord(e.id); else if (UI.safeUrl(e.url)) window.open(UI.safeUrl(e.url), '_blank', 'noopener'); };
     const WD = ['日', '月', '火', '水', '木', '金', '土'];
-    // phones (760px or less): a list of the days that have plans, instead of the 7-column grid
+    const evOn = (k) => events.filter(e => e.date === k || (e.from && e.to && e.from <= k && k <= e.to));
+    // phones (760px or less): a small month grid with colored dots; tapping a day lists that day's plans below it
     const phone = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
     if (window.matchMedia && !M._calMql) { M._calMql = window.matchMedia('(max-width: 760px)'); M._calMql.addEventListener?.('change', () => { if (document.querySelector('.cal-view')) M.render(); }); }
     let body;
     if (phone) {
       const mFirst = key(first), mLast = key(new Date(st.y, st.m + 1, 0));
-      const byDay = {};
-      events.forEach(e => {
-        const s = e.date || e.from, t = e.date || e.to || e.from; if (!s || t < mFirst || s > mLast) return;
-        const k = s < mFirst ? mFirst : s; // a period that started earlier is shown on the 1st
-        const md = (x) => Number(x.slice(5, 7)) + '/' + Number(x.slice(8, 10));
-        (byDay[k] = byDay[k] || []).push(Object.assign({}, e, { range: !e.date && s !== t ? md(s) + '〜' + md(t) : '' }));
-      });
-      const ks = Object.keys(byDay).sort();
-      body = ks.length ? h('div', ks.map(k => { const d = new Date(k + 'T00:00:00'); return h('div', { style: { marginTop: '12px' } },
-        h('div', { style: { fontWeight: 700, padding: '2px 0', color: k === today ? 'var(--primary)' : (d.getDay() === 0 ? 'var(--bad)' : 'var(--text)') } }, (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）' + (k === today ? '　今日' : '')),
-        byDay[k].map(e => {
-          const clickable = !!(e.id || UI.safeUrl(e.url));
-          return h(clickable ? 'button' : 'div', { type: clickable ? 'button' : null, title: e.label, on: clickable ? { click: () => openEv(e) } : null, style: { display: 'block', width: '100%', minHeight: '44px', textAlign: 'left', font: 'inherit', fontSize: '14px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginTop: '6px', cursor: clickable ? 'pointer' : 'default', overflowWrap: 'anywhere' } },
-            e.label, e.range ? h('span.small.muted', '　' + e.range) : null);
-        })); })) : h('p.muted', { style: { marginTop: '12px' } }, 'この月の予定はありません。');
+      const inMonth = (k) => !!k && k >= mFirst && k <= mLast;
+      // selected day: kept while it is in this month; otherwise today (if shown), the first day with plans, or the 1st
+      if (!inMonth(st.sel)) {
+        const firstWith = days.map(key).find(k => inMonth(k) && evOn(k).length);
+        st.sel = inMonth(today) ? today : (firstWith || mFirst);
+      }
+      const weeks = Math.ceil((first.getDay() + new Date(st.y, st.m + 1, 0).getDate()) / 7);
+      const md = (x) => Number(x.slice(5, 7)) + '/' + Number(x.slice(8, 10));
+      body = h('div.cal-m');
+      const draw = (focus) => {
+        body.innerHTML = '';
+        const grid = h('div.cal-m-grid',
+          WD.map((w, i) => h('div.cal-m-wd' + (i === 0 ? '.sun' : i === 6 ? '.sat' : ''), w)),
+          days.slice(0, weeks * 7).map(d => {
+            const k = key(d);
+            if (d.getMonth() !== st.m) return h('div.cal-m-day.out', { 'aria-hidden': 'true' }, h('span.cal-m-num', d.getDate()));
+            const ev = evOn(k); const kinds = [...new Set(ev.map(kindOf))];
+            const cls = (k === today ? '.today' : '') + (k === st.sel ? '.sel' : '') + (d.getDay() === 0 ? '.sun' : d.getDay() === 6 ? '.sat' : '');
+            return h('button.cal-m-day' + cls, { type: 'button', 'aria-pressed': String(k === st.sel), 'aria-label': (d.getMonth() + 1) + '月' + d.getDate() + '日' + (k === today ? '（今日）' : '') + (ev.length ? '　予定' + ev.length + '件' : '　予定なし'), on: { click: () => { st.sel = k; draw(true); } } },
+              h('span.cal-m-num', d.getDate()),
+              h('span.cal-m-dots', kinds.slice(0, 3).map(kd => h('i.cal-dot.k-' + kd)), kinds.length > 3 ? h('b.cal-m-more', '+') : null));
+          }));
+        const sd = new Date(st.sel + 'T00:00:00'); const list = evOn(st.sel);
+        const dayList = h('div.cal-m-list', { 'aria-live': 'polite' },
+          h('h3.cal-m-head' + (st.sel === today ? '.today' : ''), (sd.getMonth() + 1) + '月' + sd.getDate() + '日（' + WD[sd.getDay()] + '）' + (st.sel === today ? '　今日' : '') + '　' + list.length + '件'),
+          list.length ? list.map(e => {
+            const clickable = !!(e.id || UI.safeUrl(e.url));
+            const range = !e.date && e.from !== e.to ? md(e.from) + '〜' + md(e.to) : '';
+            return h(clickable ? 'button.cal-m-ev' : 'div.cal-m-ev', { type: clickable ? 'button' : null, title: e.label, style: { background: e.color || 'var(--primary-weak)' }, on: clickable ? { click: () => openEv(e) } : null },
+              h('i.cal-dot.k-' + kindOf(e), { 'aria-hidden': 'true' }),
+              h('span.cal-m-label', e.label, range ? h('span.small.muted', '　' + range) : null),
+              e.url && !e.id && clickable ? h('span.small.muted.cal-m-go', 'Googleで開く') : null);
+          }) : h('p.small.muted', 'この日の予定はありません。'));
+        body.append(grid, dayList);
+        if (focus) body.querySelector('.cal-m-day.sel')?.focus({ preventScroll: true });
+      };
+      draw();
     } else {
       body = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: '2px' } },
         WD.map(d => h('div.small.muted', { style: { textAlign: 'center', padding: '4px' } }, d)),
@@ -365,7 +402,7 @@
     const rows = S.list('initiative');
     const iceRank = [...rows].filter(r => M.Calc.ice(r.data.ice) != null && !['完了', '中止'].includes(r.data.status)).sort((a, b) => M.Calc.ice(b.data.ice) - M.Calc.ice(a.data.ice)).slice(0, 5);
     const noBasis = rows.filter(r => U.isBlank(r.data.rationale) && U.isBlank(r.data.relResearch) && U.isBlank(r.data.relStrategy) && U.isBlank(r.data.relIssues));
-    const events = rows.flatMap(r => [r.data.start && r.data.end ? { from: r.data.start, to: r.data.end, label: S.titleOf(r), id: r.id } : null, r.data.due ? { date: r.data.due, label: '⏰' + S.titleOf(r), id: r.id, color: 'var(--warn-weak)' } : null].filter(Boolean));
+    const events = rows.flatMap(r => [r.data.start && r.data.end ? { from: r.data.start, to: r.data.end, label: S.titleOf(r), id: r.id, kind: 'init' } : null, r.data.due ? { date: r.data.due, label: '⏰' + S.titleOf(r), id: r.id, color: 'var(--warn-weak)', kind: 'due' } : null].filter(Boolean));
     return M.page('initiatives', '施策管理', '施策の根拠・関連情報・KPI・ICEスコアを管理します。', h('div',
       rows.length ? h('div.grid.g2', { style: { marginBottom: '14px' } },
         h('div.card', h('h3', 'ICEスコア上位（未完了・優先順位の目安）'), iceRank.length ? M.Charts.hbar(iceRank.map(r => ({ label: S.titleOf(r), value: M.Calc.ice(r.data.ice) })), { max: 10, fmt: v => v.toFixed(1) }) : h('p.small.muted', '施策の詳細でICE（影響・確信度・容易さ）を評価すると表示されます。')),
@@ -373,7 +410,7 @@
       noBasis.length ? h('div.sugg', '根拠や関連情報が紐付いていない施策が ' + noBasis.length + ' 件あります：', noBasis.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id))), h('div.why', '「なぜこの施策をやるのか」を後から振り返れるよう、根拠・関連戦略・関連課題を紐付けましょう。')) : null,
       M.EntityList('initiative', { views: ['kanban', 'table', 'calendar'], columns: ['title', 'category', 'status', 'priority', 'ice', 'budget', 'owner', 'due'],
         renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.initStatus, r => [r.data.category, M.Calc.ice(r.data.ice) != null ? 'ICE ' + M.Calc.ice(r.data.ice).toFixed(1) : null, (r.data.owner ? M.Team.label(r.data.owner) : null), r.data.due ? '〆' + r.data.due : null].filter(Boolean).map(t => h('span', t)), open), calendar: () => M.calendarView(events, '_initCal') },
-        extraActions: () => [{ label: 'タスクを追加', run: (r) => UI.recordDrawer('task', null, { initiative: [r.id], status: '未着手' }) }, { label: '検証を作成', run: (r) => UI.recordDrawer('experiment', null, { title: S.titleOf(r) + ' の検証', initiative: [r.id], hypothesis: r.data.relHypo || [] }) }, ...(M.GApps?.enabled() ? [M.GApps.draftAction('initiative')] : [])] })));
+        extraActions: () => [{ label: 'タスクを追加', run: (r) => UI.recordDrawer('task', null, { initiative: [r.id], status: '未着手', date: localDay() }) }, { label: '検証を作成', run: (r) => UI.recordDrawer('experiment', null, { title: S.titleOf(r) + ' の検証', initiative: [r.id], hypothesis: r.data.relHypo || [] }) }, ...(M.GApps?.enabled() ? [M.GApps.draftAction('initiative')] : [])] })));
   });
 
   // ---------- Tasks ----------
@@ -384,25 +421,29 @@
       M.GApps ? M.GApps.bar(' ToDo（タスク）') : null,
       overdue.length ? h('div.sugg.bad', '期限切れのタスクが ' + overdue.length + ' 件あります：', overdue.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id)))) : null,
       rows.length ? h('div.card', { style: { marginBottom: '14px' } }, h('h3', '進み具合'), M.Charts.hbar(M.OPT.taskStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || '未着手') === s).length, color: s === '完了' ? 'var(--ok)' : null })), { fmt: v => v + '件' })) : null,
-      M.EntityList('task', { views: ['kanban', 'table'], defaults: M.Team?.me() ? { owner: M.Team.me(), status: '未着手' } : undefined, extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []), renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [(r.data.owner ? M.Team.label(r.data.owner) : null), r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
+      // a new task gets today as its 予定日 (shown on the calendar and in Google Calendar)
+      M.EntityList('task', { views: ['kanban', 'table', 'calendar'], defaults: Object.assign({ date: localDay() }, M.Team?.me() ? { owner: M.Team.me(), status: '未着手' } : {}), extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []),
+        renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [(r.data.owner ? M.Team.label(r.data.owner) : null), r.data.date ? '予定' + r.data.date : null, r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open),
+          calendar: (rs) => h('div', M.calendarView(M.taskEvents(rs), '_taskCal'), h('p.small.muted', '予定日の日に表示します（予定日が空欄のタスクは期限の日。期限が別の日なら⏰も表示）。')) } })));
   });
 
   // ---------- Calendar ----------
   M.route('calendar', () => {
     const ev = [
-      ...S.list('initiative').flatMap(r => [r.data.start && r.data.end ? { from: r.data.start, to: r.data.end, label: '施策：' + S.titleOf(r), id: r.id } : (r.data.start ? { date: r.data.start, label: '施策開始：' + S.titleOf(r), id: r.id } : null), r.data.due ? { date: r.data.due, label: '⏰施策期限：' + S.titleOf(r), id: r.id, color: 'var(--warn-weak)' } : null]),
-      ...S.list('task').map(r => r.data.due ? { date: r.data.due, label: (r.data.status === '完了' ? '✓' : '□') + S.titleOf(r), id: r.id, color: r.data.status === '完了' ? 'var(--ok-weak)' : 'var(--surface-2)' } : null),
-      ...S.list('content').map(r => r.data.publishDate ? { date: r.data.publishDate, label: '📣' + S.titleOf(r), id: r.id, color: 'var(--ok-weak)' } : null),
-      ...S.list('experiment').map(r => r.data.start ? { from: r.data.start, to: r.data.end || r.data.start, label: '🧪' + S.titleOf(r), id: r.id, color: 'var(--bad-weak)' } : null),
+      ...S.list('initiative').flatMap(r => [r.data.start && r.data.end ? { from: r.data.start, to: r.data.end, label: '施策：' + S.titleOf(r), id: r.id, kind: 'init' } : (r.data.start ? { date: r.data.start, label: '施策開始：' + S.titleOf(r), id: r.id, kind: 'init' } : null), r.data.due ? { date: r.data.due, label: '⏰施策期限：' + S.titleOf(r), id: r.id, color: 'var(--warn-weak)', kind: 'due' } : null]),
+      ...M.taskEvents(S.list('task')),
+      ...S.list('content').map(r => r.data.publishDate ? { date: r.data.publishDate, label: '📣' + S.titleOf(r), id: r.id, color: 'var(--ok-weak)', kind: 'pub' } : null),
+      ...S.list('experiment').map(r => r.data.start ? { from: r.data.start, to: r.data.end || r.data.start, label: '🧪' + S.titleOf(r), id: r.id, color: 'var(--bad-weak)', kind: 'exp' } : null),
     ].filter(Boolean);
-    const dl = S.currentBiz()?.data.deadline; if (dl) ev.push({ date: dl, label: '🎯目標達成期限', color: 'var(--bad-weak)' });
+    const dl = S.currentBiz()?.data.deadline; if (dl) ev.push({ date: dl, label: '🎯目標達成期限', color: 'var(--bad-weak)', kind: 'goal' });
     // your Google Calendar events (read only), for the month on screen
     const cs = M.page._cal || (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
     const showG = M.GApps?.ready() && S.settings().calShowGoogle !== false;
     if (showG) ev.push(...M.GApps.monthEvents(cs.y, cs.m));
     const gToggle = M.GApps?.ready() ? h('label.row.small', { style: { gap: '6px' } }, (() => { const c = h('input', { type: 'checkbox', checked: showG }); c.addEventListener('change', () => { S.setSetting('calShowGoogle', c.checked); M.render(); }); return c; })(), 'Googleカレンダーの予定も表示') : null;
     return M.page('calendar', 'カレンダー', '施策・タスク・コンテンツ公開日・検証期間をまとめて表示します。', h('div', M.GApps ? M.GApps.bar('カレンダー・ToDo') : null, M.calendarView(ev, '_cal'),
-      h('div.legend', h('span', h('i', { style: { background: 'var(--primary-weak)' } }), '施策期間'), h('span', h('i', { style: { background: 'var(--warn-weak)' } }), '期限'), h('span', h('i', { style: { background: 'var(--ok-weak)' } }), '公開日・完了'), h('span', h('i', { style: { background: 'var(--bad-weak)' } }), '検証・目標期限'), showG ? h('span', h('i', { style: { background: 'var(--gcal-weak, var(--ok-weak))' } }), 'G＝Googleカレンダーの予定（押すとGoogleで開く）') : null),
+      // swatch colors come from css/calendar.css (pale on PC = the label colors, strong dots on phones)
+      h('div.legend.cal-legend', h('span', h('i.k-init'), '施策期間'), h('span', h('i.k-task'), 'タスク（予定日）'), h('span', h('i.k-due'), '期限'), h('span', h('i.k-pub'), '公開日・完了'), h('span', h('i.k-exp'), '検証・目標期限'), showG ? h('span', h('i.k-g'), 'G＝Googleカレンダーの予定（押すとGoogleで開く）') : null),
       gToggle));
   });
 

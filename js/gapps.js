@@ -1,10 +1,10 @@
 /* Marketing OS — link with Google apps (uses js/google.js for sign-in)
    - Google Calendar (two-way): the app writes initiative periods / deadlines / publish dates / experiments / goal deadline
+     and tasks (all-day on their 予定日 = data.date, or the 期限 when there is none; in a team only my own tasks)
      into its own calendar "Marketing OS". If a date is moved there in Google Calendar, the app follows.
      Your own Google Calendar events are shown in the app's calendar (read only).
    - Google ToDo / Tasks (two-way): the app's tasks <-> the list "Marketing OS" (title, due date, done).
      Tasks added in that list on Google are imported. Deleting on one side deletes on the other.
-     (Task due dates are not written to the calendar: Google shows ToDo items in Google Calendar by itself.)
    - Gmail: search / read mail in the app and turn it into a task or customer research, create drafts,
      and a daily summary mail to yourself (sent when the app is open and signed in to Google). */
 'use strict';
@@ -39,6 +39,8 @@
     const pre = (bizId) => (multi ? '[' + bname(bizId) + '] ' : '');
     const out = [];
     const add = (key, title, from, to, recId, fields) => { if (isDate(from) && (!to || isDate(to)) && (!to || to >= from)) out.push({ key, title, from, to: to || from, recId, fields }); };
+    // tasks: in a team only my own tasks go to my calendar (like Google ToDo); working alone, all tasks
+    const team = !!M.Cloud?.enabled();
     for (const r of st.records) {
       if (!biz.has(r.bizId)) continue;
       const d = r.data || {}, t = S.titleOf(r), p = pre(r.bizId);
@@ -48,6 +50,8 @@
         if (d.due) add(r.id + ':due', p + '⏰施策期限：' + t, d.due, null, r.id, ['due']);
       } else if (r.type === 'content' && d.publishDate) add(r.id + ':publish', p + '📣公開：' + t, d.publishDate, null, r.id, ['publishDate']);
       else if (r.type === 'experiment' && d.start) add(r.id + ':exp', p + '🧪検証：' + t, d.start, d.end || d.start, r.id, d.end ? ['start', 'end'] : ['start']);
+      // a task is an all-day event on its 予定日 (older tasks without one: on the 期限). Moving it in Google changes the 予定日
+      else if (r.type === 'task' && (d.date || d.due) && (!team || M.Team?.isMine(r))) add(r.id + ':task', p + (d.status === '完了' ? '✓' : '') + 'タスク：' + t, d.date || d.due, null, r.id, ['date']);
     }
     for (const b of st.businesses) if (b.data.deadline) add(b.id + ':deadline', pre(b.id) + '🎯目標達成期限', b.data.deadline, null, null, null);
     return out;
@@ -62,7 +66,7 @@
     if (id) { try { await j(CAL + '/calendars/' + enc(id)); return id; } catch (e) { if (e.auth || e.offline || (e.status !== 404 && e.status !== 403)) throw e; } }
     const list = await j(CAL + '/users/me/calendarList?minAccessRole=owner&maxResults=250');
     const found = (list.items || []).find(c => c.summary === NAME);
-    id = found ? found.id : (await j(CAL + '/calendars', body('POST', { summary: NAME, description: 'Marketing OS が自動で作成・更新するカレンダーです（施策・公開日・検証・目標期限）', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tokyo' }))).id;
+    id = found ? found.id : (await j(CAL + '/calendars', body('POST', { summary: NAME, description: 'Marketing OS が自動で作成・更新するカレンダーです（施策・タスク・公開日・検証・目標期限）', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tokyo' }))).id;
     setCfg({ calId: id });
     return id;
   }
@@ -112,7 +116,7 @@
             const s = allDay ? ev.start.date : localDate(new Date(ev.start?.dateTime));
             const e = allDay ? addDays(ev.end.date, -1) : localDate(new Date(ev.end?.dateTime || ev.start?.dateTime));
             const time = allDay ? '' : new Date(ev.start.dateTime).toTimeString().slice(0, 5) + ' ';
-            return Object.assign(s === e ? { date: s } : { from: s, to: e }, { label: 'G ' + time + (ev.summary || '（予定）'), url: ev.htmlLink, color: 'var(--gcal-weak, var(--ok-weak))' });
+            return Object.assign(s === e ? { date: s } : { from: s, to: e }, { label: 'G ' + time + (ev.summary || '（予定）'), url: ev.htmlLink, color: 'var(--gcal-weak, var(--ok-weak))', kind: 'g' });
           }) };
           if (M.parseHash().name === 'calendar') M.render();
         })
@@ -369,7 +373,7 @@
     if (location.protocol === 'file:') { card.append(h('p.small', 'ファイルを直接開いた状態では使えません。公開アドレスから開いてください。')); return card; }
     G.loadGIS().catch(() => { });
     card.append(h('ul.small',
-      h('li', h('b', 'カレンダー：'), '施策の期間・期限、コンテンツ公開日、検証期間、目標期限を、Googleカレンダーの「Marketing OS」カレンダーに書き込みます。Google側で日付を動かすとアプリにも反映。あなたのGoogleカレンダーの予定はアプリのカレンダーに表示されます。'),
+      h('li', h('b', 'カレンダー：'), '施策の期間・期限、タスクの予定日（チームでは自分が担当のタスクのみ）、コンテンツ公開日、検証期間、目標期限を、Googleカレンダーの「Marketing OS」カレンダーに書き込みます。Google側で日付を動かすとアプリにも反映。あなたのGoogleカレンダーの予定はアプリのカレンダーに表示されます。'),
       h('li', h('b', 'タスク：'), 'Google ToDo の「Marketing OS」リストと、タスク名・期限・完了を相互に反映します（Google側で追加したタスクも取り込み）。'),
       h('li', h('b', 'Gmail：'), 'メニュー「スケジュール → Gmail」で受信メールを見てタスク化・顧客リサーチ化、下書き作成、毎朝の予定メール。')));
     if (!X.enabled()) {

@@ -123,19 +123,67 @@
     } while (page);
     return out.sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === 'admin' ? -1 : 1));
   };
-  C.addMember = async (email, role = 'member') => {
+  // the cached member list (settings.cloud.members) used by 担当者 / the team page; refreshed now
+  C.refreshMembers = () => C.members().then(ms => { setCfg({ members: ms.map(m => ({ email: m.email, role: m.role, name: m.name || '' })), membersAt: U.now() }); return ms; });
+  // display name of a member (field `name`, up to 40 characters). Everyone may set their own; admins may set anyone's
+  C.NAME_MAX = 40;
+  const cleanName = (name) => {
+    const n = String(name == null ? '' : name).replace(/\s+/g, ' ').trim();
+    if (n.length > C.NAME_MAX) throw err('名前は' + C.NAME_MAX + '文字以内で入力してください');
+    return n;
+  };
+  // write only the given fields of a member document (the others stay as they are)
+  const patchMember = (email, data, { mustExist } = {}) => fs('/orgs/' + cfg().orgId + '/members/' + encodeURIComponent(low(email)) + '?' +
+    Object.keys(data).map(k => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&') + (mustExist ? '&currentDocument.exists=true' : ''),
+    { method: 'PATCH', body: JSON.stringify({ fields: C.enc(data) }) });
+  C.setName = async (email, name) => {
+    const n = cleanName(name);
+    await patchMember(email, { name: n }, { mustExist: true });
+    await C.refreshMembers().catch(e => console.warn('members', e));
+    return n;
+  };
+  // small dialog to enter / change a member's name
+  C.editName = (email) => {
+    email = low(email);
+    const cur = (cfg().members || []).find(m => low(m.email) === email);
+    const mine = email === me();
+    const inp = h('input', { type: 'text', value: (cur && cur.name) || '', maxlength: C.NAME_MAX, placeholder: '例：山田 太郎' });
+    const msg = h('p.small', { style: { color: 'var(--bad)', minHeight: '1.4em', margin: '6px 0 0' } });
+    const save = async () => {
+      btn.disabled = true; msg.textContent = '';
+      try {
+        await C.setName(email, inp.value);
+        m.close(); M.toast(inp.value.trim() ? '名前を登録しました' : '名前を消しました'); M.render();
+      } catch (e) { msg.textContent = e.message; btn.disabled = false; }
+    };
+    const btn = h('button.btn.primary', { on: { click: save } }, '保存');
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+    const m = M.modal({
+      kind: 'dialog', title: mine ? 'あなたの名前' : 'メンバーの名前',
+      body: h('div',
+        h('div.field', h('label.fl', mine ? '組織のメンバーに表示される名前' : email + ' の名前'), inp),
+        h('p.small.muted', '担当者を選ぶときやチームの画面で、メールアドレスの代わりにこの名前が表示されます（' + C.NAME_MAX + '文字まで）。空欄にすると、メールアドレスの@より前が表示されます。'), msg),
+      foot: [h('span'), h('div.row', h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), btn)],
+    });
+    setTimeout(() => inp.focus(), 30);
+    return m;
+  };
+  C.addMember = async (email, role = 'member', name = '') => {
     email = low(email);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err('メールアドレスの形式が正しくありません');
+    const nm = cleanName(name);
     const o = cfg().orgId, mpath = '/orgs/' + o + '/members/' + encodeURIComponent(email);
     const existed = await fs(mpath).then((d) => !!d, () => true); // GET returns null when missing; unsure -> treat as existing (never delete it)
-    await setDoc(mpath, { role, email, addedBy: me(), addedAt: U.now() });
+    // only these fields are written: adding someone again keeps the name they already registered (unless a new one is entered)
+    await patchMember(email, Object.assign({ role, email, addedBy: me(), addedAt: U.now() }, nm ? { name: nm } : {}));
     await setDoc('/users/' + encodeURIComponent(email), { orgId: o }).catch(async (e) => {
       if (e.status !== 403) throw e;
       if (!existed) await fs(mpath, { method: 'DELETE' }).catch(() => { }); // undo the half-made addition (only if we created it)
       throw err('この人は、すでに別の組織に登録されているため追加できませんでした（その組織の管理者に外してもらう必要があります）');
     });
   };
-  C.setRole = (email, role) => setDoc('/orgs/' + cfg().orgId + '/members/' + encodeURIComponent(low(email)), { role, email: low(email), addedBy: me(), addedAt: U.now() });
+  // changes the role only (the name and the other fields stay)
+  C.setRole = (email, role) => patchMember(email, { role, email: low(email) }, { mustExist: true });
   C.removeMember = async (email) => {
     email = low(email);
     await fs('/orgs/' + cfg().orgId + '/members/' + encodeURIComponent(email), { method: 'DELETE' });
@@ -305,7 +353,7 @@
     await syncFiles(S.syncData()).catch(e => console.warn('files', e));
     // 4) member list (for 担当者 and the team page), refreshed every few minutes
     if (!cfg().membersAt || Date.now() - new Date(cfg().membersAt).getTime() > 5 * 60000) {
-      await C.members().then(ms => setCfg({ members: ms.map(m => ({ email: m.email, role: m.role, name: m.name || '' })), membersAt: U.now() })).catch(e => console.warn('members', e));
+      await C.refreshMembers().catch(e => console.warn('members', e));
     }
     setStatus('ok');
     if (changed) refresh();
@@ -403,7 +451,7 @@
   // ================= invitation e-mail =================
   C.appUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '');
   C.inviteText = (email) => {
-    const org = cfg().orgName || '組織', from = M.Auth?.current()?.name || me();
+    const org = cfg().orgName || '組織', from = String((cfg().members || []).find(m => low(m.email) === me())?.name || '').trim() || M.Auth?.current()?.name || me();
     return {
       to: email,
       subject: '【Marketing OS】' + org + ' への招待',
@@ -459,28 +507,33 @@
     }
     const c = cfg(); const isAdmin = c.role === 'admin';
     const list = h('div.list', h('div.empty', h('div.spinner'), 'メンバーを読み込み中…'));
-    const loadMembers = () => C.members().then(ms => {
-      setCfg({ members: ms.map(m => ({ email: m.email, role: m.role, name: m.name || '' })), membersAt: U.now() });
-      list.innerHTML = '';
+    const notice = h('div'); // 「あなたの名前を登録してください」 (only while your name is empty)
+    const nameBtn = (m) => h('button.btn.sm', { title: m.email === me() ? 'あなたの名前を登録・変更' : 'この人の名前を登録・変更', on: { click: () => C.editName(m.email) } }, '✎ 名前');
+    const loadMembers = () => C.refreshMembers().then(ms => {
+      list.innerHTML = ''; notice.innerHTML = '';
+      const mine = ms.find(m => m.email === me());
+      if (mine && !String(mine.name || '').trim()) notice.append(h('div.sugg.info', { style: { marginTop: '8px' } }, 'あなたの名前を登録してください。担当者を選ぶときやチームの画面で、メールアドレスの代わりに表示されます。', ' ', h('button.btn.sm', { on: { click: () => C.editName(me()) } }, '✎ 名前を登録')));
       ms.forEach(m => list.append(h('div.list-item',
-        h('div.grow', h('b', m.email), m.email === me() ? h('span.small.muted', '（あなた）') : null),
+        h('div.grow', h('b', String(m.name || '').trim() || m.email.split('@')[0]), m.email === me() ? h('span.small.muted', '（あなた）') : null, h('div.small.muted', m.email)),
         isAdmin && m.email !== me()
           ? h('div.row', (() => { const s = h('select', { style: { width: 'auto' } }, [['admin', '管理者'], ['member', 'メンバー']].map(([v, l]) => h('option', { value: v, selected: m.role === v }, l))); s.addEventListener('change', () => C.setRole(m.email, s.value).then(() => M.toast('役割を変更しました')).catch(e => M.toast(e.message, 5000))); return s; })(),
+            nameBtn(m),
             h('button.btn.sm', { title: '招待メールを送る', on: { click: () => C.inviteDialog(m.email) } }, '✉ 招待'),
-            h('button.btn.sm.danger', { on: { click: async () => { if (await M.confirm(m.email + ' を組織から外しますか？\nこの人は組織のデータを見られなくなります（この人の端末に残っている分は消えません）。', '外す', true)) { C.removeMember(m.email).then(() => { M.toast('外しました'); loadMembers(); }).catch(e => M.toast(e.message, 5000)); } } } }, '外す'))
-          : M.UI.badge(m.role === 'admin' ? '管理者' : 'メンバー', m.role === 'admin' ? 'info' : ''))));
+            h('button.btn.sm.danger', { on: { click: async () => { if (await M.confirm((String(m.name || '').trim() ? m.name + '（' + m.email + '）' : m.email) + ' を組織から外しますか？\nこの人は組織のデータを見られなくなります（この人の端末に残っている分は消えません）。', '外す', true)) { C.removeMember(m.email).then(() => { M.toast('外しました'); loadMembers(); }).catch(e => M.toast(e.message, 5000)); } } } }, '外す'))
+          : h('div.row', M.UI.badge(m.role === 'admin' ? '管理者' : 'メンバー', m.role === 'admin' ? 'info' : ''), m.email === me() ? nameBtn(m) : null))));
     }).catch(e => { list.innerHTML = ''; list.append(h('div.sugg.bad', e.message)); });
     loadMembers();
     const email = h('input', { type: 'email', placeholder: '追加する人のGmailアドレス' });
+    const newName = h('input', { type: 'text', placeholder: '名前（任意）', maxlength: C.NAME_MAX, style: { width: 'auto', minWidth: '0', flex: '1 1 140px' } });
     const role = h('select', { style: { width: 'auto' } }, h('option', { value: 'member' }, 'メンバー'), h('option', { value: 'admin' }, '管理者'));
     card.append(
       h('p', h('b', c.orgName || '組織'), '　', M.UI.badge(isAdmin ? 'あなたは管理者' : 'あなたはメンバー', isAdmin ? 'info' : '')),
       h('p', C.statusLine()),
       h('div.row', h('button.btn.primary', { on: { click: () => C.connectTap().then(() => M.toast(C.status === 'ok' ? '同期しました' : C.message, 4000)) } }, '今すぐ同期'), h('button.btn', { on: { click: () => C.leave() } }, 'この端末で共有をやめる')),
-      h('h3', { style: { marginTop: '14px' } }, 'メンバー'), list,
+      h('h3', { style: { marginTop: '14px' } }, 'メンバー'), notice, list,
       isAdmin ? h('div', { style: { marginTop: '10px' } },
-        h('div.row', email, role, h('button.btn', { on: { click: () => { const to = email.value.trim(); C.addMember(to, role.value).then(() => { email.value = ''; loadMembers(); C.inviteDialog(to); }).catch(e => M.toast(e.message, 5000)); } } }, '＋ メンバーを追加して招待')),
-        h('p.small.muted', '追加すると招待メールの画面が開きます。招待された人は、そのGmailアドレスでGoogleログインするだけで使い始められます。')) : null);
+        h('div.row', email, newName, role, h('button.btn', { on: { click: () => { const to = email.value.trim(); C.addMember(to, role.value, newName.value).then(() => { email.value = ''; newName.value = ''; loadMembers(); C.inviteDialog(to); }).catch(e => M.toast(e.message, 5000)); } } }, '＋ メンバーを追加して招待')),
+        h('p.small.muted', '追加すると招待メールの画面が開きます。招待された人は、そのGmailアドレスでGoogleログインするだけで使い始められます。名前は空欄でもかまいません（本人があとから登録できます）。')) : null);
     return card;
   };
 })(window.MOS);

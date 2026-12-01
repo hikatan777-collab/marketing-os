@@ -102,7 +102,7 @@
         h('div.field', h('label.fl', '事業名'), name), h('div.field', h('label.fl', '運用モード'), mode, h('div.help', 'あとから変更できます。事業ごとに選べます。')),
         // in a team the sample business would be shared with every member, so it is offered only when working alone
         h('div.row', createBtn, team ? null : h('button.btn', { on: { click: () => M.loadSample() } }, 'サンプル事業で試す'))),
-      h('div.card', { style: { marginTop: '14px' } }, h('h3', 'データの保存について'), team
+      h('div.card', { style: { marginTop: '16px' } }, h('h3', 'データの保存について'), team
         ? h('p.small', '登録したデータは組織のメンバー全員で共有されます。あわせてこの端末にも保存されるため、電波が届かない所でも見たり入力したりでき、つながったときに自動で反映されます。')
         : h('p.small', 'データはこの端末のブラウザ内に保存されます。「設定」でGoogleドライブとの同期を接続した場合は、あなた自身のGoogleドライブにも保存され、PCとスマホでデータがそろいます。ブラウザのデータを削除すると消えるため、同期を使わない場合は「設定」から定期的にバックアップ（JSON）を保存してください。')));
   }
@@ -129,11 +129,24 @@
     const hyps = S.list('hypothesis').filter(x => ['未検証', '検証準備中', '検証中', undefined, null, ''].includes(x.data.status));
     const allRes = M.RESEARCH_TYPES.map(t => [t, S.list(t)]);
 
-    const numbers = h('div.grid.g4',
-      UI.stat('月間売上' + (lastP ? '（' + lastP + '）' : ''), rev == null ? null : U.yen(rev), d.salesTarget != null ? '目標 ' + U.yen(U.num(d.salesTarget)) + (salesAch != null ? '・達成率 ' + U.pct(salesAch, 0) : '') : '目標未設定', { progress: salesAch }),
-      UI.stat('月間利益（営業利益）', prof == null ? (gp == null ? null : '粗利 ' + U.yen(gp)) : U.yen(prof), prof == null && gp != null ? '固定費・広告費が未入力のため粗利を表示' : (d.profitTarget != null ? '目標 ' + U.yen(U.num(d.profitTarget)) : '目標未設定')),
-      UI.stat('KGI達成率', kgiAch == null ? null : U.pct(kgiAch, 0), kpis.some(k => k.data.level === 'KGI') ? 'KGIの平均' : 'KGI未設定', { progress: kgiAch }),
-      UI.stat('KPI達成率', kpiAch == null ? null : U.pct(kpiAch, 0), kpis.length ? 'KPIの平均（計測済みのみ）' : 'KPI未設定', { progress: kpiAch }));
+    // top row: big number tiles (counts of registered items; money/rates are "—" when not measured, never 0)
+    const today = U.today();
+    const tasks = S.list('task'), openTasks = tasks.filter(t => t.data.status !== '完了');
+    const dueToday = openTasks.filter(t => t.data.due === today);
+    const overdue = [...openTasks, ...S.list('initiative').filter(i => !['完了', '中止', '保留'].includes(i.data.status))].filter(r => r.data.due && r.data.due < today);
+    const tiles = h('div.kpi-row',
+      UI.kpiTile({ label: '今日が期限のタスク', icon: '📅', value: dueToday.length, unit: '件', tone: 'blue', href: '#/tasks', linkLabel: 'タスク管理へ',
+        sub: tasks.length ? '未完了のタスク 全' + openTasks.length + '件' : 'タスクはまだ登録されていません' }),
+      UI.kpiTile({ label: '期限切れ', icon: '⏰', value: overdue.length, unit: '件', tone: overdue.length ? 'red' : 'green', href: '#/tasks', linkLabel: 'タスク管理へ',
+        sub: overdue.length ? 'タスク・施策の期限を見直しましょう' : '期限切れはありません' }),
+      UI.kpiTile({ label: '進行中の施策', icon: '🚀', value: inits.length, unit: '件', tone: 'blue', href: '#/initiatives', linkLabel: '施策管理へ', sub: '準備中・実行中・検証中' }),
+      UI.kpiTile({ label: '月間売上' + (lastP ? '（' + lastP + '）' : ''), icon: '💴', value: rev == null ? null : U.yen(rev), tone: 'green', href: '#/data', linkLabel: 'データ分析へ', progress: salesAch,
+        sub: rev == null ? '実績が未計測です' : d.salesTarget != null ? '目標 ' + U.yen(U.num(d.salesTarget)) + (salesAch != null ? '・達成率 ' + U.pct(salesAch, 0) : '') : '目標未設定' }));
+    const numbers = h('div.kpi-row.kpi-row-3',
+      UI.kpiTile({ label: '月間利益（営業利益）', value: prof == null ? (gp == null ? null : '粗利 ' + U.yen(gp)) : U.yen(prof), href: '#/data', linkLabel: 'データ分析へ',
+        sub: prof == null && gp == null ? '未計測' : prof == null ? '固定費・広告費が未入力のため粗利を表示' : (d.profitTarget != null ? '目標 ' + U.yen(U.num(d.profitTarget)) : '目標未設定') }),
+      UI.kpiTile({ label: 'KGI達成率', value: kgiAch == null ? null : U.pct(kgiAch, 0), progress: kgiAch, href: '#/kpi', linkLabel: 'KGI・KPI管理へ', sub: kpis.some(k => k.data.level === 'KGI') ? (kgiAch == null ? '未計測' : 'KGIの平均') : 'KGI未設定' }),
+      UI.kpiTile({ label: 'KPI達成率', value: kpiAch == null ? null : U.pct(kpiAch, 0), progress: kpiAch, href: '#/kpi', linkLabel: 'KGI・KPI管理へ', sub: kpis.length ? (kpiAch == null ? '未計測' : 'KPIの平均（計測済みのみ）') : 'KPI未設定' }));
     const progress = h('div.card', h('div.card-head', h('h2', '戦略構築の進捗'), h('span.small.muted', buildDone + ' / ' + buildSteps.length)),
       h('div.progress', { style: { marginBottom: '10px' } }, h('div', { style: { width: buildDone / buildSteps.length * 100 + '%' } })),
       h('div.grid.g3', buildSteps.map(([l, r], i) => h('a.small', { href: '#/' + r }, st[i] ? '✅ ' : '⬜ ', l))),
@@ -152,7 +165,7 @@
     const nextCard = h('div.card', h('div.card-head', h('h2', '次に取り組むべきこと'), h('span.small.muted', '登録情報から自動判定')),
       sugg.length ? h('div', sugg.slice(0, 6).map(suggCard), sugg.length > 6 ? h('details', h('summary.small', '他 ' + (sugg.length - 6) + ' 件'), sugg.slice(6).map(suggCard)) : null) : h('p.muted', '現時点で緊急の提案はありません。ワークフローの次の工程に進みましょう。'));
     const issuesCard = h('div.card', h('div.card-head', h('h2', '今週の重要課題'), h('a.small', { href: '#/issues' }, 'すべて')), issues.length ? h('div.list', issues.slice(0, 5).map(i => h('div.list-item', h('div.grow', UI.recordLink(i.id)), UI.statusBadge(i.data.importance), UI.statusBadge(i.data.status)))) : h('p.muted.small', '未解決の課題はありません。'));
-    const initCard = h('div.card', h('div.card-head', h('h2', '進行中の施策'), h('a.small', { href: '#/initiatives' }, 'すべて')), inits.length ? h('div.list', inits.slice(0, 6).map(i => h('div.list-item', h('div.grow', UI.recordLink(i.id), h('div.small.muted', [i.data.owner, i.data.due ? '〆' + i.data.due : null].filter(Boolean).join('・'))), UI.statusBadge(i.data.status)))) : h('p.muted.small', '進行中の施策はありません。'));
+    const initCard = h('div.card', h('div.card-head', h('h2', '進行中の施策'), h('a.small', { href: '#/initiatives' }, 'すべて')), inits.length ? h('div.list', inits.slice(0, 6).map(i => h('div.list-item', h('div.grow', UI.recordLink(i.id), i.data.owner || i.data.due ? h('div.small.row.item-meta', i.data.owner ? UI.person(i.data.owner) : null, i.data.due ? h('span', '期限 ', UI.dateCell(i.data.due, { due: true, rec: i })) : null) : null), UI.statusBadge(i.data.status)))) : h('p.muted.small', '進行中の施策はありません。'));
     const hypCard = h('div.card', h('div.card-head', h('h2', '未検証の仮説'), h('a.small', { href: '#/hypotheses' }, 'すべて')), hyps.length ? h('div.list', hyps.slice(0, 5).map(x => h('div.list-item', h('div.grow', UI.recordLink(x.id)), x.data.confidence ? h('span.small', '確信度' + x.data.confidence) : null))) : h('p.muted.small', '未検証の仮説はありません。'));
     const actCard = h('div.card', h('h2', '直近の活動履歴'), S.activity(8).length ? h('div.list', S.activity(8).map(a => h('div.list-item', h('span.small.muted', { style: { width: '120px', flexShrink: 0 } }, U.dt(a.at)), h('div.grow.small', a.link ? h('a', { href: a.link }, a.text) : a.text)))) : h('p.muted.small', 'まだ活動がありません。'));
 
@@ -163,11 +176,11 @@
       h('p.small.muted', { style: { marginTop: '6px', marginBottom: 0 } }, '順番は強制されません。必要に応じて前の工程に戻れます。　', h('a', { href: '#/flow' }, '進め方の全体図を見る →')));
 
     const body = mode === 'build'
-      ? [phaseBar, h('div.grid.g2', { style: { marginTop: '14px' } }, nextCard, progress), h('div.grid.g3', { style: { marginTop: '14px' } }, hypCard, initCard, issuesCard), h('div', { style: { marginTop: '14px' } }, numbers), h('div.grid.g2', { style: { marginTop: '14px' } }, trendCard, kpiCard), h('div', { style: { marginTop: '14px' } }, actCard)]
-      : [phaseBar, h('div', { style: { marginTop: '14px' } }, numbers), h('div.grid.g2', { style: { marginTop: '14px' } }, trendCard, kpiCard), h('div.grid.g2', { style: { marginTop: '14px' } }, nextCard, issuesCard), h('div.grid.g3', { style: { marginTop: '14px' } }, initCard, hypCard, actCard), h('div', { style: { marginTop: '14px' } }, progress)];
+      ? [phaseBar, h('div.grid.g2', { style: { marginTop: '16px' } }, nextCard, progress), h('div.grid.g3', { style: { marginTop: '16px' } }, hypCard, initCard, issuesCard), h('div', { style: { marginTop: '16px' } }, numbers), h('div.grid.g2', { style: { marginTop: '16px' } }, trendCard, kpiCard), h('div', { style: { marginTop: '16px' } }, actCard)]
+      : [phaseBar, h('div', { style: { marginTop: '16px' } }, numbers), h('div.grid.g2', { style: { marginTop: '16px' } }, trendCard, kpiCard), h('div.grid.g2', { style: { marginTop: '16px' } }, nextCard, issuesCard), h('div.grid.g3', { style: { marginTop: '16px' } }, initCard, hypCard, actCard), h('div', { style: { marginTop: '16px' } }, progress)];
     return h('div', UI.pageHead(d.name || '事業', (mode === 'build' ? '戦略構築モード：調査・分析・戦略の進捗を優先表示' : '運用改善モード：実績・KPI・課題を優先表示') + (lastP ? '　｜ 実績データ最新：' + lastP : '　｜ 実績データ：未計測')),
       d.isSample ? h('div.sugg.info', '🧪 これはサンプル事業です。数値はすべて架空の入力例で、実在のデータではありません。', h('div', h('a', { href: '#/business' }, '不要になったら事業管理から削除できます →'))) : null,
-      UI.guide('home'), M.Team ? M.Team.myWorkCard() : null, ...body);
+      tiles, UI.guide('home'), M.Team ? M.Team.myWorkCard() : null, ...body);
   });
 
   // ---------- Marketing flow (order of work) ----------

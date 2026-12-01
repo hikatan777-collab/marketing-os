@@ -26,7 +26,7 @@
     const filterOn = () => !!(st.q.trim() || st.status || st.imp || st.tag || st.fav);
     const clearFilters = () => { Object.assign(st, { q: '', status: '', imp: '', tag: '', fav: false }); M.render(); };
     const filterMark = h('button.btn.sm', { type: 'button', title: '押すと絞り込みを解除します', style: { borderColor: 'var(--warn)', color: 'var(--warn)' }, on: { click: clearFilters } }, '絞り込み中 ✕');
-    const toolbar = h('div.row', { style: { marginBottom: '10px' } },
+    const toolbar = h('div.row.list-toolbar',
       h('button.btn.primary', { on: { click: () => open(null) } }, '＋ ' + def.label + 'を登録'),
       q, mkSel(statusField, 'status', statusField?.label || ''), mkSel(impField, 'imp', impField?.label || ''), tagSel,
       h('button.btn' + (st.fav ? '.primary' : ''), { 'aria-pressed': String(!!st.fav), title: 'お気に入りのみ表示', on: { click: () => { st.fav = !st.fav; M.render(); } } }, st.fav ? '★ お気に入り' : '☆ お気に入り'),
@@ -56,24 +56,31 @@
       filterMark.style.display = on ? '' : 'none';
       if (!total) { body.appendChild(h('div.card', UI.empty(opts.emptyText || def.label + 'はまだ登録されていません。', '＋ 最初の' + def.label + 'を登録', () => open(null)))); return; }
       if (!rows.length) { body.appendChild(h('div.card', on ? UI.empty('絞り込みの条件に一致する項目がありません（登録済みの' + def.label + 'は全部で ' + total + ' 件あります）。', '絞り込みを解除', clearFilters) : UI.empty('条件に一致する項目がありません。'))); return; }
-      body.appendChild(h('div.small.muted', { style: { marginBottom: '6px' } }, rows.length + '件' + (on ? '（全 ' + total + ' 件のうち・絞り込み中）' : '')));
+      body.appendChild(h('div.small.muted.list-count', rows.length + '件' + (on ? '（全 ' + total + ' 件のうち・絞り込み中）' : '')));
       if (st.view === 'gallery') body.appendChild(gallery(rows));
       else if (st.view === 'cards') body.appendChild(cards(rows));
       else if (opts.renderView && opts.renderView[st.view]) body.appendChild(opts.renderView[st.view](rows, open));
       else body.appendChild(table(rows));
     };
     const cols = opts.columns || def.list;
-    const table = (rows) => h('div.table-wrap', h('table.tbl',
+    // list table: white table with a header row; on phones (760px or less) each row becomes a card (css: .list-tbl)
+    const colLabel = (c, fd) => fd ? fd.label : (c === 'updatedAt' ? '更新日' : c === 'createdAt' ? '登録日' : c);
+    const table = (rows) => h('div.table-wrap.list-wrap', h('table.tbl.list-tbl',
       h('thead', h('tr', cols.map(c => {
         const fd = def.fields.find(f => f.key === c);
-        const label = fd ? fd.label : (c === 'updatedAt' ? '更新日' : c === 'createdAt' ? '登録日' : c);
-        return h('th.sortable' + (fd?.type === 'number' ? '.num' : ''), { on: { click: () => { if (st.sort === c) st.dir *= -1; else { st.sort = c; st.dir = fd?.type === 'number' ? -1 : 1; } draw(); } } }, label, st.sort === c ? (st.dir > 0 ? ' ▲' : ' ▼') : '');
+        const sorted = st.sort === c;
+        return h('th.sortable' + (fd?.type === 'number' ? '.num' : ''), { 'aria-sort': sorted ? (st.dir > 0 ? 'ascending' : 'descending') : null, on: { click: () => { if (st.sort === c) st.dir *= -1; else { st.sort = c; st.dir = fd?.type === 'number' ? -1 : 1; } draw(); } } },
+          colLabel(c, fd), h('span.sort-mark' + (sorted ? '.on' : ''), { 'aria-hidden': 'true' }, sorted ? (st.dir > 0 ? '▲' : '▼') : '↕'));
       }))),
-      h('tbody', rows.map(r => h('tr.clickable', { on: { click: () => open(r) } }, cols.map((c, ci) => {
+      h('tbody', rows.map(r => h('tr.clickable', { tabindex: 0, on: { click: () => open(r), keydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(r); } } }, cols.map((c, ci) => {
         const fd = def.fields.find(f => f.key === c);
-        if (c === 'updatedAt' || c === 'createdAt') return h('td.small.muted', U.date(r[c]));
-        if (ci === 0) return h('td', r.fav ? h('span', { title: 'お気に入り', 'aria-label': 'お気に入り' }, '★ ') : null, UI.cell(fd, r.data[c], r));
-        return h('td' + (fd?.type === 'number' ? '.num' : ''), UI.cell(fd, r.data[c], r));
+        const raw = c === 'updatedAt' || c === 'createdAt' ? r[c] : r.data[c];
+        const blank = U.isBlank(raw) || (fd?.type === 'ice' && M.Calc.ice(raw) == null);
+        const cls = (ci === 0 ? '.cell-title' : '') + (fd?.type === 'number' ? '.num' : '') + (blank && ci > 0 ? '.cell-empty' : '');
+        const attrs = { 'data-label': colLabel(c, fd) };
+        if (c === 'updatedAt' || c === 'createdAt') return h('td.cell-date' + cls, attrs, UI.dateCell(r[c]));
+        if (ci === 0) return h('td' + cls, attrs, r.fav ? h('span.fav-mark', { title: 'お気に入り', 'aria-label': 'お気に入り' }, '★ ') : null, UI.cell(fd, r.data[c], r));
+        return h('td' + cls, attrs, UI.cell(fd, r.data[c], r));
       }))))));
     const gallery = (rows) => h('div.gallery', rows.map(r => {
       const img = (r.data.attachments || []).find(a => UI.isRasterImage(a)); // no SVG (could carry script)
@@ -83,8 +90,8 @@
         h('b', U.truncate(S.titleOf(r), 40)),
         (opts.galleryLines || []).map(k => r.data[k] ? h('div.small.muted', U.truncate(r.data[k], 60)) : null)));
     }));
-    const cards = (rows) => h('div.grid.g3', rows.map(r => h('div.card.tight', { style: { cursor: 'pointer' }, on: { click: () => open(r) } },
-      h('b', S.titleOf(r)), (opts.cardLines || def.list.slice(1, 4)).map(k => { const fd = def.fields.find(f => f.key === k); return !U.isBlank(r.data[k]) ? h('div.small', h('span.muted', (fd?.label || k) + '：'), UI.cell(fd, r.data[k])) : null; }))));
+    const cards = (rows) => h('div.grid.g3', rows.map(r => h('div.card.tight.rec-card', { tabindex: 0, on: { click: () => open(r), keydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(r); } } },
+      h('b.rec-card-title', S.titleOf(r)), (opts.cardLines || def.list.slice(1, 4)).map(k => { const fd = def.fields.find(f => f.key === k); return !U.isBlank(r.data[k]) ? h('div.small', h('span.muted', (fd?.label || k) + '：'), UI.cell(fd, r.data[k], r)) : null; }))));
     draw();
     // open via URL
     const p = M.parseHash().params;
@@ -125,7 +132,7 @@
     return h('div', UI.pageHead('リサーチ概要', '8つの領域の調査状況。不足している領域から優先的に調査しましょう。'), UI.guide('research'),
       h('div.grid.g4', UI.stat('リサーチ総数', all.length + '件'), UI.stat('調査完了', done + '件', all.length ? '完了率 ' + U.pct(done / all.length * 100, 0) : null, { progress: all.length ? done / all.length * 100 : 0 }),
         UI.stat('確認済み', verified + '件', '検証状態が「確認済み」'), UI.stat('事実の記録あり', withFacts + '件', hypoOnly ? '⚠ 事実なし・仮説のみ ' + hypoOnly + '件' : '事実・数値・発言のいずれかあり')),
-      h('div.card', { style: { marginTop: '14px' } }, h('h2', '領域別の進捗'),
+      h('div.card', { style: { marginTop: '16px' } }, h('h2', '領域別の進捗'),
         h('div.grid.g2', { style: { marginBottom: '12px' } },
           h('div', h('h3', '件数（うち完了）'), M.Charts.hbar(types.map(t => { const rs = S.list(t); return { label: M.ROUTE_LABEL[t].replace('リサーチ', ''), value: rs.length, note: '（' + rs.filter(r => r.data.progress === '完了').length + '）', color: rs.length ? null : '#CBD5E1' }; }), { fmt: v => v + '件' })),
           h('div', h('h3', '確認・検証状態'), M.Charts.pie(['確認済み', '未確認', '要再確認'].map(v => ({ label: v, value: all.filter(r => (r.data.verify || '未確認') === v).length })), { empty: 'リサーチを登録すると表示されます' }))),
@@ -133,12 +140,12 @@
           h('tbody', types.map(t => {
             const rs = S.list(t); const d = rs.filter(r => r.data.progress === '完了').length;
             return h('tr', h('td', h('a', { href: '#/' + t }, M.ROUTE_LABEL[t])), h('td.num', rs.length), h('td.num', d), h('td.num', rs.filter(r => r.data.verify === '確認済み').length), h('td.num', rs.filter(r => r.data.importance === '高').length),
-              h('td', rs.length === 0 ? UI.badge('未着手', 'bad') : d === rs.length ? UI.badge('完了', 'ok') : UI.badge('調査中', 'warn')),
+              h('td', UI.statusBadge(rs.length === 0 ? '未着手' : d === rs.length ? '完了' : '調査中')),
               h('td', h('a.btn.sm', { href: '#/' + t + '?new=1' }, '＋ 追加')));
           })))),
         lowRel ? h('div.sugg', { style: { marginTop: '10px' } }, '信頼性C（未確認・推測）の情報が ' + lowRel + ' 件あります。', h('div.why', '戦略の根拠に使う前に、一次情報や公的データで裏付けを取りましょう。')) : null),
-      h('div.card', { style: { marginTop: '14px' } }, h('h2', '横断検索'), q, h('div', { style: { marginTop: '8px' } }, res)),
-      h('div.card', { style: { marginTop: '14px' } }, h('h2', '最近更新したリサーチ'),
+      h('div.card', { style: { marginTop: '16px' } }, h('h2', '横断検索'), q, h('div', { style: { marginTop: '8px' } }, res)),
+      h('div.card', { style: { marginTop: '16px' } }, h('h2', '最近更新したリサーチ'),
         all.length ? h('div.list', [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 10).map(r => h('div.list-item', h('div.grow', UI.recordLink(r.id)), h('span.small.muted', U.dt(r.updatedAt))))) : UI.empty('まだリサーチがありません。まず顧客リサーチか市場リサーチから始めるのがおすすめです。', '顧客リサーチを始める', () => M.go('#/r-customer?new=1'))));
   });
 
@@ -182,7 +189,7 @@
           tagStats.length ? h('div.grid.g2', h('div', M.Charts.bar(tagStats.slice(0, 12).map(x => x[0]), [{ name: '件数', values: tagStats.slice(0, 12).map(x => x[1].length) }])),
             h('div.list', tagStats.map(([t, list]) => h('div.list-item', h('span.tag', t), h('b', list.length + '人'), h('div.grow.small', list.slice(0, 4).map(r => h('span', UI.recordLink(r.id), ' ')))))))
             : UI.empty('タグがまだありません。顧客リサーチの「回答分類」にタグを付けてください（例：時間がない、価格が高い）。')),
-        h('div.grid.g2', { style: { marginTop: '14px' } }, section('pains', 'ペイン（悩み・不満）'), section('motive', '購入動機'), section('barrier', '購入障壁'), section('criteria', '選定基準'), section('notBuy', '購入しない理由'), section('voices', '顧客の生の声')),
+        h('div.grid.g2', { style: { marginTop: '16px' } }, section('pains', 'ペイン（悩み・不満）'), section('motive', '購入動機'), section('barrier', '購入障壁'), section('criteria', '選定基準'), section('notBuy', '購入しない理由'), section('voices', '顧客の生の声')),
         h('div.row', { style: { marginTop: '12px' } }, h('a.btn.primary', { href: '#/needs' }, '顧客ニーズ分析へ'), h('a.btn', { href: '#/persona' }, 'ペルソナ設計へ')));
     }],
     ['interview', 'インタビュー設計', () => {
@@ -279,7 +286,7 @@
           h('div.table-wrap', h('table.tbl', h('thead', h('tr', ['分類', '投稿数', '平均再生数', '平均いいね', '平均保存', '平均エンゲージメント率', '代表投稿'].map(x => h('th', x)))),
             h('tbody', groups.map(([g, list]) => { const er = list.map(eng).filter(x => x != null); return h('tr', h('td', g), h('td.num', list.length), h('td.num', U.fmt(avg(list, 'views'), { empty: '未取得' })), h('td.num', U.fmt(avg(list, 'likes'), { empty: '未取得' })), h('td.num', U.fmt(avg(list, 'saves'), { empty: '未取得' })), h('td.num', er.length ? U.pct(er.reduce((a, b) => a + b, 0) / er.length, 2) : '未取得'),
               h('td', UI.recordLink([...list].sort((a, b) => (U.num(b.data.views) || 0) - (U.num(a.data.views) || 0))[0].id))); }))))) : UI.empty('投稿を登録し「' + sel.selectedOptions[0].text.replace('別', '') + '」を入力すると集計されます。'),
-        h('h3', { style: { marginTop: '14px' } }, '反応が得られた理由の仮説'), h('div.list', rs.filter(r => r.data.whyWorked).slice(0, 20).map(r => h('div.list-item', h('div.grow', r.data.whyWorked, h('div.cite', UI.recordLink(r.id))), h('button.btn.sm', { on: { click: () => toContent().run(r) } }, '企画に転用')))));
+        h('h3', { style: { marginTop: '16px' } }, '反応が得られた理由の仮説'), h('div.list', rs.filter(r => r.data.whyWorked).slice(0, 20).map(r => h('div.list-item', h('div.grow', r.data.whyWorked, h('div.cite', UI.recordLink(r.id))), h('button.btn.sm', { on: { click: () => toContent().run(r) } }, '企画に転用')))));
     }],
   ]));
 
@@ -293,11 +300,11 @@
       const blk = (title, data, color) => h('div.card', h('h2', title), data.length ? M.Charts.bar(data.slice(0, 10).map(x => x[0]), [{ name: '件数', values: data.slice(0, 10).map(x => x[1].length), color }]) : h('p.muted', 'タグ未入力'));
       const rated = rs.map(r => U.num(r.data.rating)).filter(v => v != null);
       return h('div', h('div.grid.g2', blk('満足要因', sat, '#258579'), blk('不満要因', dis, '#DC2626')),
-        h('div.card', { style: { marginTop: '14px' } }, h('h2', '評価点の分布'), rated.length ? M.Charts.hbar([5, 4, 3, 2, 1].map(n => ({ label: '★' + n, value: rated.filter(v => Math.round(v) === n).length, color: n >= 4 ? '#258579' : n <= 2 ? '#DC2626' : '#D97706' })), { fmt: v => v + '件' }) : h('p.muted.small', '口コミに「評価点」を入力すると表示されます。')),
-        h('div.card', { style: { marginTop: '14px' } }, h('h2', '対象別の平均評価'), prod.length ? h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', '対象'), h('th.num', '件数'), h('th.num', '平均評価'), h('th', '主な不満'))),
+        h('div.card', { style: { marginTop: '16px' } }, h('h2', '評価点の分布'), rated.length ? M.Charts.hbar([5, 4, 3, 2, 1].map(n => ({ label: '★' + n, value: rated.filter(v => Math.round(v) === n).length, color: n >= 4 ? '#258579' : n <= 2 ? '#DC2626' : '#D97706' })), { fmt: v => v + '件' }) : h('p.muted.small', '口コミに「評価点」を入力すると表示されます。')),
+        h('div.card', { style: { marginTop: '16px' } }, h('h2', '対象別の平均評価'), prod.length ? h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', '対象'), h('th.num', '件数'), h('th.num', '平均評価'), h('th', '主な不満'))),
           h('tbody', prod.map(([p, list]) => { const v = list.map(r => U.num(r.data.rating)).filter(x => x != null); const d = countBy(list, 'dissatisfiers'); return h('tr', h('td', p), h('td.num', list.length), h('td.num', v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : '—'), h('td', d.slice(0, 3).map(x => h('span.tag', x[0] + '(' + x[1].length + ')')))); })))) : h('p.muted', '対象企業・商品を入力すると集計されます。'),
           h('p.small.muted', '各口コミの「満足要因」「不満要因」にタグを付けると集計されます。')),
-        h('div.card', { style: { marginTop: '14px' } }, h('h2', '改善機会'), h('div.list', rs.filter(r => r.data.opportunity).map(r => h('div.list-item', h('div.grow', r.data.opportunity, h('div.cite', UI.recordLink(r.id))))))));
+        h('div.card', { style: { marginTop: '16px' } }, h('h2', '改善機会'), h('div.list', rs.filter(r => r.data.opportunity).map(r => h('div.list-item', h('div.grow', r.data.opportunity, h('div.cite', UI.recordLink(r.id))))))));
     }],
   ]));
 
