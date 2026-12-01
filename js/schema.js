@@ -7,7 +7,7 @@
     { group: 'SCHEDULE', jp: 'スケジュール', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
     { group: 'MAP', jp: 'マーケティングマップ', icon: '🗺', items: [['flow', 'マーケティングマップ']] },
     { group: 'MONEY', jp: '顧客・財務', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
-    { group: 'RESEARCH', section: 'マーケティング', jp: 'リサーチ', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
+    { group: 'RESEARCH', section: 'マーケティング', jp: 'リサーチ', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['benchmark', '競合ベンチマーク'],['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
     { group: 'ANALYSIS', jp: '分析', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
     { group: 'STRATEGY', jp: '戦略', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
     { group: 'DESIGN', jp: 'マーケティング設計', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
@@ -444,6 +444,36 @@
     ['repeatCustomers', 'リピート顧客数'], ['activeCustomers', '期首顧客数'], ['churned', '解約数'],
   ];
   def('actual', { label: '実績データ', route: 'data', titleField: 'period', searchable: false, fields: M.ACTUAL_FIELDS.map(([k, l], i) => f(k, l, i < 4 ? (i === 0 ? 'month' : 'text') : 'number')), list: ['period', 'channel', 'revenue'] });
+
+  // ---------- Competitor benchmark (Google Maps / Instagram numbers over time) ----------
+  def('bench', {
+    label: 'ベンチマーク対象', route: 'benchmark', titleField: 'name',
+    fields: [
+      f('name', '名前（店舗名・会社名）', 'text', { required: true, full: true }),
+      sel('kind', '区分', ['自社', '競合'], { required: true }),
+      f('mapsUrl', 'GoogleマップのURL', 'url', { help: 'Googleマップで店舗を開き「共有」→「リンクをコピー」で取得' }),
+      f('igUsername', 'インスタグラムのユーザー名', 'text', { help: '@のあとの英数字（例：shop_tokyo）' }),
+      f('website', 'ウェブサイト', 'url'),
+      links('competitorRef', '競合リサーチ', ['r-competitor']),
+      T('note', 'メモ（強み・特徴など）', { full: true }),
+    ],
+    list: ['name', 'kind', 'igUsername'],
+  });
+  M.BENCH_METRICS = [
+    ['gRating', 'Googleの評価（★）', 'google', 1], ['gReviews', 'Googleの口コミ件数', 'google', 0],
+    ['igFollowers', 'インスタのフォロワー数', 'ig', 0], ['igPosts', 'インスタの投稿数', 'ig', 0],
+    ['igAvgLikes', 'インスタの平均いいね数', 'ig', 0], ['igAvgComments', 'インスタの平均コメント数', 'ig', 0],
+  ];
+  def('benchsnap', {
+    label: 'ベンチマークの記録', route: 'benchmark', titleField: 'date', searchable: false,
+    fields: [
+      links('target', '対象', ['bench'], { required: true }),
+      f('date', '記録した日', 'date', { required: true }),
+      ...M.BENCH_METRICS.map(([k, l]) => f(k, l, 'number')),
+      T('note', 'メモ（キャンペーン中など）', { full: true }),
+    ],
+    list: ['date', 'target', 'gRating', 'gReviews', 'igFollowers'],
+  });
 
   // ---------- Money & customers ----------
   O.dealStage = ['見込み', '問い合わせ', '商談中', '見積・提案', '成約', 'リピート', '失注'];

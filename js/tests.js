@@ -285,6 +285,47 @@
     });
   }
 
+  // ---------- Competitor benchmark (js/views-bench.js) ----------
+  {
+    const Bn = M.Bench;
+    const tg = (id, kind) => ({ id, type: 'bench', data: { name: id, kind } });
+    const sn = (t, date, d) => ({ data: Object.assign({ target: [t], date }, d) });
+    const targets = [tg('own', '自社'), tg('a', '競合'), tg('b', '競合')];
+    const snaps = [
+      sn('own', '2026-10-01', { gRating: 4.0, gReviews: 50, igFollowers: 1000, igAvgLikes: 30, igAvgComments: 2 }),
+      sn('own', '2026-11-01', { gRating: 4.1, gReviews: 60, igFollowers: 1100, igAvgLikes: 33, igAvgComments: 0 }),
+      sn('a', '2026-11-01', { gRating: 4.5, gReviews: 200, igFollowers: 900 }),
+      sn('b', '2026-11-03', { gRating: 4.3, gReviews: 100, igFollowers: 1300 }),
+    ];
+    await t('競合ベンチマーク', '最新と前回の記録、エンゲージメント率（(いいね＋コメント)÷フォロワー）', () => {
+      const lt = Bn.latest(snaps);
+      return lt.own.last.gReviews === 60 && lt.own.prev.gReviews === 50 && lt.own.count === 2 && Math.abs(lt.own.last.igEng - 3) < 1e-9 && lt.a.prev === null && lt.a.last.igEng === null;
+    });
+    await t('競合ベンチマーク', '一部の項目だけ記録した日があっても、ほかの項目は前の記録を使う', () => {
+      const lt = Bn.latest([...snaps, sn('own', '2026-12-01', { gReviews: 70 })]);
+      return lt.own.last.gReviews === 70 && lt.own.prev.gReviews === 60 && lt.own.last.igFollowers === 1100 && lt.own.last.gRating === 4.1 && lt.own.count === 3;
+    });
+    await t('競合ベンチマーク', '自社と競合平均の差・順位（空欄は比較に入れない）', () => {
+      const c = Object.fromEntries(Bn.compare(targets, snaps).map(m => [m.key, m]));
+      return c.gReviews.avg === 150 && Math.round(c.gReviews.gapPct) === -60 && c.gReviews.rank === 3 && c.gReviews.best.name === 'a' &&
+        c.igFollowers.avg === 1100 && c.igFollowers.rank === 2 && c.igPosts.own === null && c.igPosts.avg === null;
+    });
+    await t('競合ベンチマーク', '改善のポイント：評価は0.2以上、その他は平均より10%以上低いものだけ（差が大きい順）', () => {
+      const g = Bn.gaps(Bn.compare(targets, snaps)).map(m => m.key);
+      return g[0] === 'gReviews' && g.includes('gRating') && !g.includes('igFollowers');
+    });
+    await t('競合ベンチマーク', 'メニュー（リサーチ）にあり、ページが表示できる', async () => {
+      assert(M.NAV.find(x => x.group === 'RESEARCH').items.some(([r]) => r === 'benchmark'), 'menu');
+      const b = S.createBiz({ name: 'ベンチテスト' });
+      location.hash = '#/benchmark'; await sleep(200); const a = document.getElementById('main').innerText;
+      const own = S.create('bench', { name: '自社店', kind: '自社', igUsername: 'own_shop' }); const cp = S.create('bench', { name: '競合店', kind: '競合' });
+      S.create('benchsnap', { target: [own.id], date: '2026-11-01', gReviews: 10, gRating: 3.8 }); S.create('benchsnap', { target: [cp.id], date: '2026-11-01', gReviews: 40, gRating: 4.4 });
+      M.render(); await sleep(200); const b2 = document.getElementById('main').innerText;
+      S.removeBiz(b.id);
+      return /はじめ方/.test(a) && /自社と競合の比較/.test(b2) && /改善のポイント/.test(b2) && /口コミ件数が競合より低い/.test(b2) && !/エラーが発生/.test(a + b2);
+    });
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];
