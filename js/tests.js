@@ -314,6 +314,22 @@
       const g = Bn.gaps(Bn.compare(targets, snaps)).map(m => m.key);
       return g[0] === 'gReviews' && g.includes('gRating') && !g.includes('igFollowers');
     });
+    await t('競合ベンチマーク', 'インスタ自動取得：直近の投稿からいいね・コメントの平均を出す（非公開の数は除く）', () => {
+      const s = M.Instagram.summarize({ followers_count: 1200, media_count: 80, media: { data: [{ like_count: 10, comments_count: 1 }, { like_count: 20, comments_count: 3 }, { comments_count: 2 }] } });
+      const empty = M.Instagram.summarize({});
+      return s.igFollowers === 1200 && s.igPosts === 80 && s.igAvgLikes === 15 && s.igAvgComments === 2 && empty.igAvgLikes === null && empty.igFollowers === null;
+    });
+    await t('競合ベンチマーク', '月1回の記録のお知らせ（対象があり、前回から30日以上たったとき）', () => {
+      const b = S.createBiz({ name: 'お知らせテスト' });
+      const none = Bn.reminder('2026-12-01');
+      const tg = S.create('bench', { name: '自社', kind: '自社' });
+      const noRec = Bn.reminder('2026-12-01');
+      S.create('benchsnap', { target: [tg.id], date: '2026-11-20', gReviews: 1 });
+      const recent = Bn.reminder('2026-12-01');
+      const old = Bn.reminder('2027-01-05');
+      S.removeBiz(b.id);
+      return none === null && noRec && noRec.last === '' && recent === null && old && old.last === '2026-11-20';
+    });
     await t('競合ベンチマーク', 'メニュー（リサーチ）にあり、ページが表示できる', async () => {
       assert(M.NAV.find(x => x.group === 'RESEARCH').items.some(([r]) => r === 'benchmark'), 'menu');
       const b = S.createBiz({ name: 'ベンチテスト' });

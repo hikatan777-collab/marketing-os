@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instagram 連携</title>
+<style>body{font-family:"Noto Sans JP",system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#1F2A3D;background:#F2F6FC}</style>
+</head>
+<body>
+<p id="msg">インスタグラムとの接続を完了しています…</p>
+<script>
+  // Facebook login returns here with the access token in the URL fragment; hand it to the app window and close.
+  (function () {
+    var p = new URLSearchParams(location.hash.replace(/^#/, ''));
+    var q = new URLSearchParams(location.search);
+    var data = { type: 'mos-ig-token', token: p.get('access_token'), expiresIn: Number(p.get('expires_in') || 0), state: p.get('state') || q.get('state'), error: q.get('error_description') || q.get('error') || p.get('error_description') || p.get('error') };
+    history.replaceState(null, '', location.pathname); // do not keep the token in the address bar / history
+    if (window.opener) { window.opener.postMessage(data, location.origin); setTimeout(function () { window.close(); }, 300); }
+    else document.getElementById('msg').textContent = 'この画面は閉じてください（アプリの画面に戻ります）。';
+  })();
+</script>
+</body>
+</html>

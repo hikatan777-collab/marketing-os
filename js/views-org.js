@@ -90,7 +90,8 @@
         h('span.small.muted', '担当中：タスク ' + s.tasks + '件・施策 ' + s.inits + '件')),
       urgent.length ? h('div.list', urgent.slice(0, 8).map(itemRow)) : h('p.small.muted', mine.length ? '今週が期限の仕事はありません。' : 'あなたが担当の仕事はまだありません。タスクや施策の「担当者」で自分を選ぶと、ここに表示されます。'),
       urgent.length > 8 ? h('a.small', { href: '#/team' }, 'ほか ' + (urgent.length - 8) + '件 →') : null,
-      unassigned ? h('p.small', { style: { marginTop: '8px' } }, '担当者が決まっていないタスクが ' + unassigned + '件あります。', h('a', { href: '#/team' }, ' 割り当てる →')) : null);
+      unassigned ? h('p.small', { style: { marginTop: '8px' } }, '担当者が決まっていないタスクが ' + unassigned + '件あります。', h('a', { href: '#/team' }, ' 割り当てる →')) : null,
+      (() => { const r = M.Bench?.reminder(); return r ? h('div.sugg.info', { style: { marginTop: '8px', marginBottom: 0 } }, '📊 競合ベンチマークを記録しましょう（' + (r.last ? '前回：' + r.last + '、1か月以上たちました' : 'まだ記録がありません') + '）', h('a', { href: '#/benchmark', style: { marginLeft: '6px' } }, '記録する →')) : null; })());
   };
 
   // ---------- Team page ----------

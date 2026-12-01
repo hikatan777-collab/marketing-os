@@ -42,6 +42,13 @@
   // where we are clearly behind (rating: 0.2 stars or more; others: 10% or more below the average)
   B.gaps = (cmp) => cmp.filter(m => m.own != null && m.avg != null && (m.key === 'gRating' ? m.avg - m.own >= 0.2 : m.gapPct != null && m.gapPct <= -10))
     .sort((a, b) => (a.gapPct ?? 0) - (b.gapPct ?? 0));
+  // monthly reminder: competitors are registered but nothing was recorded in the last 30 days
+  B.reminder = (today = U.today()) => {
+    if (!S.currentBiz() || !S.list('bench').length) return null;
+    const last = S.list('benchsnap').map(s => s.data.date || '').sort().pop() || '';
+    const limit = new Date(new Date(today).getTime() - 30 * 864e5).toISOString().slice(0, 10);
+    return !last || last < limit ? { last } : null;
+  };
   const fmt = (v, dec) => (v == null ? '—' : U.fmt(v, { digits: dec, fixed: dec > 0 }));
   const igUrl = (u) => 'https://www.instagram.com/' + encodeURIComponent(String(u).replace(/^@/, '').trim()) + '/';
   const mapsUrl = (t) => t.data.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(S.titleOf(t));
@@ -58,14 +65,20 @@
   // bulk entry: one row per target
   const bulkDialog = (targets) => {
     const date = h('input', { type: 'date', value: U.today() });
-    const rows = targets.map(t => ({ t, inputs: M.BENCH_METRICS.map(([k, l]) => h('input.cell', { type: 'text', inputmode: 'decimal', placeholder: l.replace(/^(Googleの|インスタの)/, ''), style: { width: '90px', textAlign: 'right' } })) }));
+    const lt = B.latest(S.list('benchsnap'));
+    // the previous numbers are shown in each box: type only what changed (empty boxes keep using the previous number)
+    const rows = targets.map(t => {
+      const prev = lt[t.id];
+      return { t, prev, inputs: M.BENCH_METRICS.map(([k, l, , dec]) => h('input.cell', { type: 'text', inputmode: 'decimal', placeholder: prev?.last[k] != null ? fmt(prev.last[k], dec) : l.replace(/^(Googleの|インスタの)/, ''), style: { width: '92px', textAlign: 'right' } })) };
+    });
     const m = M.modal({
       title: '数値をまとめて記録', wide: true,
       body: h('div', h('div.field', h('label.fl', '記録した日'), date),
-        h('p.small.muted', 'Googleマップの店舗ページとインスタグラムのプロフィールを開いて、今の数字を入力します。わからない項目は空欄のままでOK（0とは扱いません）。平均いいね・コメント数は、直近9件くらいの投稿の平均の目安で十分です。'),
-        h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', '対象'), M.BENCH_METRICS.map(([, l]) => h('th.num', l)))),
+        h('p.small.muted', '「📍マップ」「📷インスタ」で各社のページを別のタブで開き、見ながら入力します。うすい数字は前回の記録です。変わった項目だけ入力すれば大丈夫です（空欄の項目は、比較のときに前回の数字を使います。0とは扱いません）。平均いいね・コメント数は、直近9件くらいの投稿の平均の目安で十分です。'),
+        h('div.table-wrap', h('table.tbl.bench-bulk', h('thead', h('tr', h('th', '対象'), M.BENCH_METRICS.map(([, l]) => h('th.num', l)))),
           h('tbody', rows.map(r => h('tr', h('td', h('b', S.titleOf(r.t)), ' ', UI.badge(r.t.data.kind || '競合', r.t.data.kind === '自社' ? 'info' : ''),
-            h('div.small', h('a', { href: mapsUrl(r.t), target: '_blank', rel: 'noopener' }, 'Googleマップ'), r.t.data.igUsername ? [' ・ ', h('a', { href: igUrl(r.t.data.igUsername), target: '_blank', rel: 'noopener' }, 'インスタ')] : null)),
+            h('div.row', { style: { gap: '4px', marginTop: '4px' } }, h('a.btn.sm', { href: mapsUrl(r.t), target: '_blank', rel: 'noopener' }, '📍マップ'), r.t.data.igUsername ? h('a.btn.sm', { href: igUrl(r.t.data.igUsername), target: '_blank', rel: 'noopener' }, '📷インスタ') : null),
+            r.prev ? h('div.small.muted', '前回：' + r.prev.date) : h('div.small.muted', '記録なし')),
             r.inputs.map(i => h('td.num', i)))))))),
       foot: [h('span'), h('div.row', h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => {
         let n = 0;
@@ -87,6 +100,7 @@
     const hasOwn = targets.some(t => t.data.kind === '自社');
     const addTarget = (kind) => UI.recordDrawer('bench', null, { kind });
     const actions = [h('button.btn.primary', { on: { click: () => targets.length ? bulkDialog(targets) : M.toast('先に自社と競合を登録してください') } }, '📝 数値をまとめて記録'),
+      M.Instagram?.configured() && targets.length ? h('button.btn', { title: '登録した「インスタグラムのユーザー名」の数字を自動で記録します', on: { click: () => M.Instagram.run() } }, '📷 インスタから自動取得') : null,
       h('button.btn', { on: { click: () => addTarget(hasOwn ? '競合' : '自社') } }, '＋ ' + (hasOwn ? '競合' : '自社') + 'を登録')];
 
     if (!targets.length) return M.page('benchmark', '競合ベンチマーク', 'Googleマップの評価・口コミと、インスタグラムの数字を競合と比べ、差が大きいところから改善します。', h('div',
