@@ -485,3 +485,7 @@ img.avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
 .map-arrow { display: none !important; }
 .map-head { flex-wrap: nowrap; }
 .map-head > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* P&L table */
+.pl-table td, .pl-table th { white-space: nowrap; }
+.pl-table tr.cur-month td { background: var(--accent-weak); }

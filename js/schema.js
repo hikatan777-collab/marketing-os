@@ -6,6 +6,7 @@
     { group: 'WORKSPACE', jp: 'ホーム・チーム', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チーム（誰が何を）'], ['business', '事業管理']] },
     { group: 'SCHEDULE', jp: '予定・タスク', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
     { group: 'MAP', jp: 'マーケティング体系図', icon: '🗺', items: [['flow', '体系図（全体マップ）']] },
+    { group: 'MONEY', jp: 'お金と顧客', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
     { group: 'RESEARCH', section: 'マーケティングの工程', jp: '調べる', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
     { group: 'ANALYSIS', jp: '整理する', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
     { group: 'STRATEGY', jp: '狙いを決める', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
@@ -443,6 +444,50 @@
     ['repeatCustomers', 'リピート顧客数'], ['activeCustomers', '期首顧客数'], ['churned', '解約数'],
   ];
   def('actual', { label: '実績データ', route: 'data', titleField: 'period', searchable: false, fields: M.ACTUAL_FIELDS.map(([k, l], i) => f(k, l, i < 4 ? (i === 0 ? 'month' : 'text') : 'number')), list: ['period', 'channel', 'revenue'] });
+
+  // ---------- Money & customers ----------
+  O.dealStage = ['見込み', '問い合わせ', '商談中', '見積・提案', '成約', 'リピート', '失注'];
+  def('plmonth', {
+    label: '損益（月）', route: 'pl', titleField: 'month', searchable: false,
+    fields: [
+      f('month', '対象月', 'month', { required: true }),
+      f('salesPlan', '売上（計画）', 'number', { group: '計画' }), f('cogsPlan', '売上原価（計画）', 'number', { group: '計画' }),
+      f('adPlan', '広告・販促費（計画）', 'number', { group: '計画' }), f('sgaPlan', 'その他の経費（計画）', 'number', { group: '計画', help: '人件費・家賃・ツール代など' }),
+      f('salesAct', '売上（実績）', 'number', { group: '実績' }), f('cogsAct', '売上原価（実績）', 'number', { group: '実績' }),
+      f('adAct', '広告・販促費（実績）', 'number', { group: '実績' }), f('sgaAct', 'その他の経費（実績）', 'number', { group: '実績' }),
+      T('note', 'メモ', { full: true }),
+    ],
+    list: ['month', 'salesPlan', 'salesAct'],
+  });
+  def('cashitem', {
+    label: '入出金の予定', route: 'cashflow',
+    fields: [
+      f('title', '内容', 'text', { required: true, full: true }),
+      sel('kind', '区分', ['入金', '出金'], { required: true }),
+      f('date', '日付（予定日）', 'date', { required: true }), f('amount', '金額（円）', 'number', { required: true }),
+      sel('repeat', 'くり返し', ['なし', '毎月']), f('until', 'くり返しの終わり（月）', 'month', { help: '空欄なら12か月先まで' }),
+      sel('status', '状態', ['予定', '確定']),
+      sel('category', '分類', ['売上の入金', '借入・出資', 'その他の入金', '仕入・原価', '人件費', '家賃', '広告費', '税金・社会保険', '借入の返済', 'その他の支払']),
+      T('note', 'メモ', { full: true }),
+    ],
+    list: ['date', 'title', 'kind', 'amount', 'repeat', 'status'],
+  });
+  def('customer', {
+    label: '顧客・商談', route: 'customers', titleField: 'name',
+    fields: [
+      f('name', '顧客名（会社名・氏名）', 'text', { required: true, group: '基本', full: true }),
+      f('contactName', '先方の担当者', 'text', { group: '基本' }), f('email', 'メール', 'text', { group: '基本' }), f('phone', '電話', 'text', { group: '基本' }),
+      sel('stage', '段階', O.dealStage, { group: '商談' }), f('owner', '担当（自社）', 'member', { group: '商談' }),
+      sel('source', 'きっかけ（流入経路）', ['検索', 'SNS', '広告', '紹介', '問い合わせフォーム', 'メール', '展示会・イベント', '店舗', 'その他'], { group: '商談' }),
+      f('value', '見込み金額（円）', 'number', { group: '商談' }), f('probability', '受注確度（%）', 'number', { group: '商談' }),
+      f('nextAction', '次にやること', 'text', { group: '次の対応' }), f('nextDate', '次の対応日', 'date', { group: '次の対応' }),
+      f('firstDate', '最初の接点', 'date', { group: '履歴' }), f('wonDate', '成約日', 'date', { group: '履歴' }),
+      f('lastPurchase', '最終購入日', 'date', { group: '履歴' }), f('purchases', '購入回数', 'number', { group: '履歴' }), f('totalSales', '累計購入額（円）', 'number', { group: '履歴' }),
+      sel('lostReason', '失注理由', ['価格', 'タイミング', '競合に決定', 'ニーズ不一致', '連絡がとれない', 'その他'], { group: '履歴' }),
+      Object.assign({}, TAGS, { group: '基本' }), T('note', 'メモ', { full: true, group: '基本' }), ATTACH,
+    ],
+    list: ['name', 'stage', 'owner', 'value', 'nextDate'],
+  });
 
   // Business
   M.BUSINESS_FIELDS = [

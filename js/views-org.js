@@ -51,15 +51,17 @@
   T.work = (scope = 'all') => {
     const ids = new Set(S.businesses().map(b => b.id));
     return S.state().records.filter(r => ids.has(r.bizId) && (scope === 'all' || r.bizId === S.currentBizId()) &&
-      ((r.type === 'task' && !DONE_TASK.includes(r.data.status)) || (r.type === 'initiative' && !CLOSED_INIT.includes(r.data.status))));
+      ((r.type === 'task' && !DONE_TASK.includes(r.data.status)) || (r.type === 'initiative' && !CLOSED_INIT.includes(r.data.status)) ||
+        (r.type === 'customer' && r.data.nextDate && !['成約', '失注'].includes(r.data.stage))));
   };
-  const dueOf = (r) => r.data.due || '';
+  const dueOf = (r) => (r.type === 'customer' ? r.data.nextDate : r.data.due) || '';
   const sortByDue = (a, b) => (dueOf(a) || '9999') < (dueOf(b) || '9999') ? -1 : (dueOf(a) || '9999') > (dueOf(b) || '9999') ? 1 : 0;
   T.summarize = (items) => {
     const t = today(), w = addDays(7);
     return {
       tasks: items.filter(r => r.type === 'task').length,
       inits: items.filter(r => r.type === 'initiative').length,
+      customers: items.filter(r => r.type === 'customer').length,
       overdue: items.filter(r => dueOf(r) && dueOf(r) < t).length,
       today: items.filter(r => dueOf(r) === t).length,
       week: items.filter(r => dueOf(r) > t && dueOf(r) <= w).length,
@@ -69,8 +71,8 @@
     const d = dueOf(r), t = today();
     const tone = d && d < t ? 'bad' : d === t ? 'warn' : '';
     return h('div.list-item',
-      h('div.grow', h('div', UI.badge(r.type === 'task' ? 'タスク' : '施策', r.type === 'task' ? '' : 'info'), ' ', UI.recordLink(r.id)),
-        h('div.small.muted', [S.businesses().length > 1 ? bizName(r.bizId) : null, r.data.status].filter(Boolean).join('・'))),
+      h('div.grow', h('div', UI.badge(r.type === 'task' ? 'タスク' : r.type === 'customer' ? '顧客対応' : '施策', r.type === 'initiative' ? 'info' : r.type === 'customer' ? 'warn' : ''), ' ', UI.recordLink(r.id)),
+        h('div.small.muted', [S.businesses().length > 1 ? bizName(r.bizId) : null, r.type === 'customer' ? (r.data.nextAction || r.data.stage) : r.data.status].filter(Boolean).join('・'))),
       d ? UI.badge(d < t ? '期限切れ ' + d.slice(5) : d === t ? '今日' : '〆' + d.slice(5), tone) : h('span.small.muted', '期限なし'));
   };
 
@@ -131,7 +133,7 @@
   const PHASES = [
     { t: '目標を決める', icon: '🎯', st: [0], pages: ['business'] },
     { group: 'RESEARCH', st: [1] }, { group: 'ANALYSIS', st: [2] }, { group: 'STRATEGY', st: [3] }, { group: 'DESIGN', st: [4] },
-    { group: 'OPERATION', st: [5, 6, 7], extra: ['tasks', 'calendar'] }, { group: 'IMPROVEMENT', st: [8, 9, 10] }, { group: 'KNOWLEDGE', st: [11] },
+    { group: 'OPERATION', st: [5, 6, 7], extra: ['tasks', 'calendar', 'customers', 'pl', 'cashflow', 'breakeven'] }, { group: 'IMPROVEMENT', st: [8, 9, 10] }, { group: 'KNOWLEDGE', st: [11] },
   ];
   const countFor = (route) => {
     if (!S.currentBiz()) return 0;

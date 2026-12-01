@@ -220,7 +220,7 @@
     const Tm = M.Team;
     await t('チーム', 'メニュー：ホーム・チーム／予定・タスク／体系図が上に並び、その下に工程別のページ', () => {
       const g = M.NAV.map(x => x.group);
-      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV[3].section === 'マーケティングの工程' &&
+      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV.find(x => x.group === 'RESEARCH').section === 'マーケティングの工程' && g.indexOf('RESEARCH') > g.indexOf('MAP') &&
         M.NAV[0].items.some(([r]) => r === 'team') && M.NAV.find(x => x.group === 'MAP').items[0][0] === 'flow';
     });
     await t('チーム', '担当者は「メンバー」から選ぶ項目になっている（タスク・施策）', () =>
@@ -240,6 +240,46 @@
       location.hash = '#/team'; await sleep(200); const a = document.getElementById('main').innerText;
       location.hash = '#/flow'; await sleep(200); const b = document.getElementById('main').innerText;
       return /チーム（誰が何を）/.test(a) && /未割り当て/.test(a) && /マーケティング体系図/.test(b) && document.querySelectorAll('.map-col').length === 8 && !/エラーが発生/.test(a + b);
+    });
+  }
+
+  // ---------- Money & customers (js/views-finance.js) ----------
+  {
+    const F = M.Fin;
+    await t('お金と顧客', 'メニューに「お金と顧客」（顧客・商談／損益計画と実績／資金繰り／損益分岐点）がある', () => {
+      const g = M.NAV.find(x => x.group === 'MONEY'); return !!g && ['customers', 'pl', 'cashflow', 'breakeven'].every(r => g.items.some(([k]) => k === r));
+    });
+    await t('お金と顧客', '損益：営業利益＝売上−原価−広告費−経費、実績未入力なら実績データから自動（入力があれば優先）', () => {
+      const r = F.plRow({ salesPlan: 1000000, cogsPlan: 400000, adPlan: 100000, sgaPlan: 200000, salesAct: 900000 }, { sales: 800000, cogs: 350000, ad: 50000, sga: 200000 });
+      return r.plan.op === 300000 && r.plan.gross === 600000 && r.act.sales === 900000 && !r.autoFlags.sales && r.autoFlags.cogs && r.act.op === 900000 - 350000 - 50000 - 200000;
+    });
+    await t('お金と顧客', '損益：売上が空欄の月は利益を計算しない（0扱いにしない）', () => { const r = F.plRow({ cogsPlan: 100 }, {}); return r.plan.op === null && r.act.op === null; });
+    await t('お金と顧客', '損益：実績データ（データ分析）を月ごとに合計（広告費＋その他獲得費用、未入力は無視）', () => {
+      const a = F.actualsByMonth([{ data: { period: '2026-10', revenue: 100, cogs: 40, adCost: 10, otherCost: 5 } }, { data: { period: '2026-10', revenue: 50 } }, { data: { period: 'bad' } }]);
+      return a['2026-10'].sales === 150 && a['2026-10'].cogs === 40 && a['2026-10'].ad === 15 && a['2026-10'].sga === null && Object.keys(a).length === 1;
+    });
+    await t('お金と顧客', '資金繰り：毎月のくり返し・終わりの月・開始残高から月末残高を計算', () => {
+      const fc = F.cashForecast([
+        { data: { kind: '出金', amount: 100000, date: '2026-01-25', repeat: '毎月', until: '2026-03' } },
+        { data: { kind: '入金', amount: 50000, date: '2026-02-10', repeat: 'なし' } },
+        { data: { kind: '出金', amount: 999, date: '2025-12-01', repeat: 'なし' } }], { opening: 300000, start: '2026-01', months: 4 });
+      return fc.map(x => x.close).join() === [200000, 150000, 50000, 50000].join() && fc[1].in === 50000 && fc[3].out === 0;
+    });
+    await t('お金と顧客', '損益分岐点：固定費÷1件の儲け、目標利益に必要な数、価格が変動費以下なら計算しない', () => {
+      const r = F.breakeven({ fixed: 300000, price: 5000, varCost: 2000, units: 120, targetProfit: 300000 });
+      return r.beUnits === 100 && r.beSales === 500000 && r.targetUnits === 200 && Math.round(r.safety) === 17 && r.curProfit === 60000 && F.breakeven({ fixed: 1, price: 100, varCost: 100 }) === null;
+    });
+    await t('お金と顧客', '顧客：商談中の件数・見込み金額・成約率・LTVの目安', () => {
+      const c = (stage, value, extra = {}) => ({ data: Object.assign({ stage, value }, extra) });
+      const s = F.dealStats([c('商談中', 100000, { probability: 20 }), c('問い合わせ', 50000), c('成約', 80000, { totalSales: 200000, purchases: 3 }), c('失注', 30000), c('リピート', null, { totalSales: 100000, purchases: 1 })]);
+      return s.open === 2 && s.pipeline === 150000 && s.weighted === 20000 + 25000 && Math.round(s.winRate) === 67 && s.ltv === 150000 && s.repeatRate === 50;
+    });
+    await t('お金と顧客', '4つのページが表示できる', async () => {
+      const b = S.createBiz({ name: 'お金テスト', fixedCost: 100000, price: 3000, varCost: 1000 });
+      let ok = true;
+      for (const p of ['customers', 'pl', 'cashflow', 'breakeven']) { location.hash = '#/' + p; await sleep(200); const tx = document.getElementById('main').innerText; if (/エラーが発生/.test(tx) || !tx.includes(M.ROUTE_LABEL[p])) ok = false; }
+      const be = /損益分岐点の売上[\s\S]*¥150,000/.test(document.getElementById('main').innerText);
+      S.removeBiz(b.id); return ok && be;
     });
   }
 

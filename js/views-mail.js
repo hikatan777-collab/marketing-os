@@ -3,6 +3,7 @@
 (function (M) {
   const { h, U, Store: S, UI } = M;
   const fromName = (f) => String(f || '').replace(/<[^>]+>/, '').replace(/"/g, '').trim() || f;
+  const low = (s) => String(s || '').trim().toLowerCase();
   const fromAddr = (f) => (String(f || '').match(/<([^>]+)>/) || [, f])[1];
 
   M.route('mail', () => {
@@ -30,9 +31,17 @@
     const withBody = async (m, fn) => { try { M.toast('メールを読み込んでいます…', 1500); fn(await X.mailBody(m.id)); } catch (e) { M.toast(e.message, 5000); } };
     const toTask = (m) => withBody(m, (b) => UI.recordDrawer('task', null, { title: m.subject, status: '未着手', note: ['差出人：' + m.from, '日時：' + U.dt(m.date), 'Gmail：' + X.gmailLink(m.threadId), '', U.truncate(b, 1500)].join('\n') }));
     const toVoice = (m) => withBody(m, (b) => UI.recordDrawer('r-customer', null, { title: '問い合わせ：' + m.subject, method: '問い合わせ・商談記録', date: U.date(m.date), source: 'Gmail（' + fromName(m.from) + '）', url: X.gmailLink(m.threadId), facts: U.truncate(b, 3000) }));
+    const toCustomer = (m) => withBody(m, (b) => {
+      const addr = low(fromAddr(m.from));
+      const ex = S.list('customer').find(c => low(c.data.email) === addr);
+      if (ex) { M.toast('この差出人はすでに顧客として登録されています'); return UI.openRecord(ex.id); }
+      UI.recordDrawer('customer', null, { name: fromName(m.from), email: addr, stage: '問い合わせ', source: 'メール', firstDate: U.date(m.date), owner: M.Team?.me() || undefined,
+        nextAction: '返信する', nextDate: U.today(), note: ['件名：' + m.subject, 'Gmail：' + X.gmailLink(m.threadId), '', U.truncate(b, 1500)].join('\n') });
+    });
     const reply = (m) => X.composeDialog({ to: fromAddr(m.from), subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + m.subject, text: '' });
     const actions = (m) => h('div.row', { style: { gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
       h('button.btn.sm.primary', { on: { click: () => toTask(m) } }, '＋ タスクにする'),
+      h('button.btn.sm', { on: { click: () => toCustomer(m) } }, '見込み客として登録'),
       h('button.btn.sm', { on: { click: () => toVoice(m) } }, '顧客の声として保存'),
       h('button.btn.sm', { on: { click: () => reply(m) } }, '返信の下書き'),
       h('a.btn.sm.ghost', { href: X.gmailLink(m.threadId), target: '_blank', rel: 'noopener' }, 'Gmailで開く'));
