@@ -126,6 +126,29 @@
       terms.length ? h('div', h('h3', { style: { marginTop: '10px' } }, '用語集'), terms.map(([t, d]) => h('p.small', h('b', t), '：' + d))) : null) });
   }
 
+  // Save button for pages you type into directly (analysis sheets, business settings, …). They also save automatically;
+  // the button makes it explicit: commit the field being typed in, write to the device now, and send to the organization.
+  const EDITABLE = 'textarea, input:not([type=search]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), [contenteditable="true"]';
+  function renderSaveBar(view) {
+    document.getElementById('save-bar')?.remove();
+    if (!view || !view.querySelector(EDITABLE)) return;
+    const label = h('span.save-bar-state');
+    const btn = h('button.btn.primary.save-bar-btn', { type: 'button', on: { click: async () => {
+      const a = document.activeElement; if (a && a.matches?.(EDITABLE)) { a.dispatchEvent(new Event('change', { bubbles: true })); a.blur(); }
+      btn.disabled = true;
+      try {
+        await S.flush();
+        if (M.Cloud?.enabled()) await M.Cloud.sync();
+        M.toast(S.saveStatus() === 'error' ? '保存できませんでした。もう一度押してください' : (M.Cloud?.enabled() ? '保存しました（組織にも送りました）' : '保存しました'));
+      } catch (e) { M.toast('保存できませんでした：' + (e.message || e), 5000); }
+      finally { btn.disabled = false; showState(); }
+    } } }, '💾 保存');
+    const showState = () => { const s = S.saveStatus(); label.textContent = s === 'saving' || s === 'pending' ? '保存中…' : s === 'error' ? '⚠ 保存エラー' : '✓ 自動保存済み'; label.classList.toggle('err', s === 'error'); };
+    showState();
+    document.body.appendChild(h('div.save-bar.no-print', { id: 'save-bar' }, label, btn));
+  }
+  M.on('save-status', () => { const l = document.querySelector('#save-bar .save-bar-state'); if (!l) return; const s = S.saveStatus(); l.textContent = s === 'saving' || s === 'pending' ? '保存中…' : s === 'error' ? '⚠ 保存エラー' : '✓ 自動保存済み'; l.classList.toggle('err', s === 'error'); });
+
   const NEEDS_BIZ = (name) => !['home', 'flow', 'team', 'settings', 'learn', 'glossary', 'integrations'].includes(name);
   M.render = () => {
     if (!S.ready) return;
@@ -160,6 +183,7 @@
     if (top) main.appendChild(top);
     main.appendChild(view);
     if (bottom) main.appendChild(bottom);
+    renderSaveBar(view);
     document.title = (M.ROUTE_LABEL[name] ? M.ROUTE_LABEL[name] + ' | ' : '') + 'Marketing OS';
     window.scrollTo(0, scroll);
     M._lastRoute = name;

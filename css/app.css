@@ -680,3 +680,14 @@ table.list-tbl tr:focus-visible { outline: 2px solid var(--primary); outline-off
   .lines-row .lines-amt { text-align: left; align-self: center; }
   .lines-row .btn { justify-self: end; }
 }
+/* ---- 保存ボタン（入力のあるページの右下）---- */
+.save-bar { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 20px rgba(20, 40, 80, .18); }
+.save-bar-state { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.save-bar-state.err { color: var(--bad); font-weight: 700; }
+.save-bar-btn { border-radius: 999px; min-height: 44px; padding: 0 20px; }
+#main { padding-bottom: 88px; }
+.modal-back ~ .save-bar, body:has(.modal-back) .save-bar { display: none; }
+@media (max-width: 760px) {
+  .save-bar { right: 12px; bottom: 12px; }
+}
+@media print { .save-bar { display: none; } }
