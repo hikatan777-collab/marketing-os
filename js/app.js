@@ -29,8 +29,9 @@
     const favs = S.currentBizId() ? S.listAll().filter(r => r.fav) : [];
     if (favs.length) el.appendChild(h('div.nav-group', h('div.nav-group-head', h('span', '★ お気に入り')), h('div.nav-items', favs.slice(0, 8).map(r => h('a.nav-item', { href: 'javascript:void 0', on: { click: () => UI.openRecord(r.id) } }, h('span', U.truncate(S.titleOf(r), 18)))))));
     const st = S.currentBiz() && M.phaseStatus ? M.phaseStatus().st : [];
-    const GROUP_PHASES = { WORKSPACE: [0], RESEARCH: [1], ANALYSIS: [2], STRATEGY: [3], DESIGN: [4], OPERATION: [5, 6, 7], IMPROVEMENT: [8, 9, 10], KNOWLEDGE: [11] };
+    const GROUP_PHASES = { RESEARCH: [1], ANALYSIS: [2], STRATEGY: [3], DESIGN: [4], OPERATION: [5, 6, 7], IMPROVEMENT: [8, 9, 10], KNOWLEDGE: [11] };
     M.NAV.forEach(g => {
+      if (g.section) el.appendChild(h('div.nav-section', g.section));
       const open = isOpen(g);
       const done = GROUP_PHASES[g.group] && st.length && GROUP_PHASES[g.group].every(i => st[i]);
       const grp = h('div.nav-group' + (open ? '' : '.closed') + (g.group === curGroup ? '.current' : ''));
@@ -123,7 +124,7 @@
       terms.length ? h('div', h('h3', { style: { marginTop: '10px' } }, '用語集'), terms.map(([t, d]) => h('p.small', h('b', t), '：' + d))) : null) });
   }
 
-  const NEEDS_BIZ = (name) => !['home', 'flow', 'settings', 'learn', 'glossary', 'integrations'].includes(name);
+  const NEEDS_BIZ = (name) => !['home', 'flow', 'team', 'settings', 'learn', 'glossary', 'integrations'].includes(name);
   M.render = () => {
     if (!S.ready) return;
     const { name } = M.parseHash();

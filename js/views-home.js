@@ -154,7 +154,7 @@
       : [phaseBar, h('div', { style: { marginTop: '14px' } }, numbers), h('div.grid.g2', { style: { marginTop: '14px' } }, trendCard, kpiCard), h('div.grid.g2', { style: { marginTop: '14px' } }, nextCard, issuesCard), h('div.grid.g3', { style: { marginTop: '14px' } }, initCard, hypCard, actCard), h('div', { style: { marginTop: '14px' } }, progress)];
     return h('div', UI.pageHead(d.name || '事業', (mode === 'build' ? '戦略構築モード：調査・分析・戦略の進捗を優先表示' : '運用改善モード：実績・KPI・課題を優先表示') + (lastP ? '　｜ 実績データ最新：' + lastP : '　｜ 実績データ：未計測')),
       d.isSample ? h('div.sugg.info', '🧪 これはサンプル事業です。数値はすべて架空の入力例で、実在のデータではありません。', h('div', h('a', { href: '#/business' }, '不要になったら事業管理から削除できます →'))) : null,
-      UI.guide('home'), ...body);
+      UI.guide('home'), M.Team ? M.Team.myWorkCard() : null, ...body);
   });
 
   // ---------- Marketing flow (order of work) ----------
@@ -175,7 +175,9 @@
     };
     const rows = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]];
     const titles = ['考える（調べて、決める）', 'やる（設計して、実行する）', '振り返る（見つけて、直して、残す）'];
-    return h('div', UI.pageHead('マーケティングの進め方', '12のステップを順番に進めます。終わったら最初に戻り、繰り返すことで事業が育ちます。'), UI.guide('flow'),
+    return h('div', UI.pageHead('マーケティング体系図', 'マーケティング全体の地図です。押すとそのページに移ります。左から右へ進め、最後まで行ったら最初に戻って繰り返します。'), UI.guide('flow'),
+      M.Team ? M.Team.mapView(ps) : null,
+      h('h2', { style: { marginTop: '24px' } }, '12のステップ（詳しい進め方）'),
       biz ? h('div.sugg.info', '現在：', h('b', 'STEP ' + M.FLOW[ps.cur].n + '「' + M.FLOW[ps.cur].title + '」'), '　（' + ps.st.filter(Boolean).length + ' / 12 ステップが完了の目安を満たしています）',
         h('div', h('a', { href: '#/' + M.FLOW[ps.cur].pages[0] }, 'このステップを始める →'))) : h('div.sugg', '事業を登録すると、進み具合が表示されます。', h('a', { href: '#/home' }, ' 事業を作成する →')),
       rows.map((r, ri) => h('div', { style: { marginTop: '18px' } },

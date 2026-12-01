@@ -448,3 +448,40 @@ body.login-mode #app { display: none; }
 .login-notes { text-align: left; color: var(--text-2); margin: 14px 0 0; padding-left: 18px; }
 .login-notes li { margin-bottom: 4px; }
 img.avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+
+/* sidebar section heading (e.g. "マーケティングの工程") */
+.nav-section { margin: 14px 10px 4px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.22); font-size: 11px; font-weight: 700; letter-spacing: .08em; color: rgba(255,255,255,.72); }
+
+/* Marketing map (体系図) */
+.map-card { padding: 16px; }
+.map-grid { display: grid; grid-template-columns: repeat(8, minmax(0,1fr) 18px); align-items: stretch; gap: 0; }
+.map-grid > .map-arrow:last-child { display: none; }
+.map-col { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 8px; min-width: 0; }
+.map-col.cur { border: 2px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.map-col.done { border-color: var(--ok); }
+.map-head { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
+.map-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; }
+.map-col.cur .map-num { background: var(--accent); color: #1F2A3D; }
+.map-check { color: var(--ok); }
+.map-now { font-size: 10px; background: var(--accent); color: #1F2A3D; border-radius: 999px; padding: 0 6px; }
+.map-nodes { display: flex; flex-direction: column; gap: 4px; }
+.map-node { display: flex; justify-content: space-between; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--text); }
+.map-node:hover { border-color: var(--primary); color: var(--primary-dark); text-decoration: none; }
+.map-node.filled { border-color: var(--primary); }
+.map-cnt { font-size: 10px; background: var(--primary); color: #fff; border-radius: 999px; padding: 0 6px; flex-shrink: 0; }
+.map-arrow { display: grid; place-items: center; color: var(--text-3); font-weight: 800; }
+.map-cycle { text-align: center; color: var(--text-2); font-size: 12px; margin-top: 10px; }
+@media (max-width: 1200px) { .map-grid { grid-template-columns: repeat(4, minmax(0,1fr) 18px); row-gap: 10px; } }
+@media (max-width: 760px) { .map-grid { grid-template-columns: minmax(0,1fr); } .map-arrow { transform: rotate(90deg); height: 18px; } .map-grid > .map-arrow:last-child { display: none; } }
+
+/* Team page */
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.team-card.has-overdue { border-left: 4px solid var(--bad); }
+.team-num b { font-size: 26px; font-weight: 800; color: var(--primary-dark); }
+.mywork { border-top: 4px solid var(--accent); }
+
+/* map: fit the columns to the available width (numbers show the order) */
+.map-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)) !important; gap: 12px !important; }
+.map-arrow { display: none !important; }
+.map-head { flex-wrap: nowrap; }
+.map-head > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

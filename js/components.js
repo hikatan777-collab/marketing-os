@@ -55,6 +55,7 @@
     if (U.isBlank(v)) return h('span.muted', '—');
     switch (fd.type) {
       case 'number': return U.fmt(U.num(v));
+      case 'member': return M.Team ? M.Team.label(v) : String(v);
       case 'tags': case 'multiselect': return h('span', (v || []).map(t => h('span.tag', t)));
       case 'links': return h('span', v.slice(0, 3).map(id => h('div.small', UI.recordLink(id))), v.length > 3 ? h('span.muted.small', ' 他' + (v.length - 3)) : null);
       case 'select': return ['status', 'importance', 'progress', 'verify', 'decision', 'priority', 'urgency'].includes(fd.key) ? UI.statusBadge(v) : String(fd.labels?.[v] || v);
@@ -86,6 +87,7 @@
         return h('div', el, warn);
       }
       case 'date': case 'month': case 'url': { const el = h('input', { type: fd.type, value: value || '', placeholder: fd.type === 'url' ? 'https://…' : null }); el.addEventListener('input', () => set(el.value)); return el; }
+      case 'member': return M.Team ? M.Team.memberInput(value, set) : (() => { const el = h('input', { type: 'text', value: value || '' }); el.addEventListener('input', () => set(el.value)); return el; })();
       case 'select': {
         const el = h('select', h('option', { value: '' }, '—'), fd.options.map(o => h('option', { value: o, selected: o === value }, fd.labels?.[o] || o)));
         el.addEventListener('change', () => set(el.value || null)); return el;

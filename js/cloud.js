@@ -239,6 +239,10 @@
     setCfg({ lastPull: maxSeen, lastPush: pend.length ? started : (cfg().lastPush || started), lastSync: U.now() });
     // 3) attachments
     await syncFiles(S.syncData()).catch(e => console.warn('files', e));
+    // 4) member list (for 担当者 and the team page), refreshed every few minutes
+    if (!cfg().membersAt || Date.now() - new Date(cfg().membersAt).getTime() > 5 * 60000) {
+      await C.members().then(ms => setCfg({ members: ms.map(m => ({ email: m.email, role: m.role, name: m.name || '' })), membersAt: U.now() })).catch(e => console.warn('members', e));
+    }
     setStatus('ok');
     if (changed) refresh();
   }
@@ -339,6 +343,7 @@
     const c = cfg(); const isAdmin = c.role === 'admin';
     const list = h('div.list', h('div.empty', h('div.spinner'), 'メンバーを読み込み中…'));
     const loadMembers = () => C.members().then(ms => {
+      setCfg({ members: ms.map(m => ({ email: m.email, role: m.role, name: m.name || '' })), membersAt: U.now() });
       list.innerHTML = '';
       ms.forEach(m => list.append(h('div.list-item',
         h('div.grow', h('b', m.email), m.email === me() ? h('span.small.muted', '（あなた）') : null),

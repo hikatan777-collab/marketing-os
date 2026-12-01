@@ -3,9 +3,10 @@
 (function (M) {
   // ---------- Navigation ----------
   M.NAV = [
-    { group: 'WORKSPACE', jp: 'はじめに・目標', step: 1, icon: '🏠', items: [['home', 'ホーム'], ['flow', 'マーケティングの進め方'], ['business', '事業管理']] },
+    { group: 'WORKSPACE', jp: 'ホーム・チーム', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チーム（誰が何を）'], ['business', '事業管理']] },
     { group: 'SCHEDULE', jp: '予定・タスク', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
-    { group: 'RESEARCH', jp: '調べる', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
+    { group: 'MAP', jp: 'マーケティング体系図', icon: '🗺', items: [['flow', '体系図（全体マップ）']] },
+    { group: 'RESEARCH', section: 'マーケティングの工程', jp: '調べる', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
     { group: 'ANALYSIS', jp: '整理する', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
     { group: 'STRATEGY', jp: '狙いを決める', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
     { group: 'DESIGN', jp: '売り方を設計する', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
@@ -318,7 +319,7 @@
       f('targetCustomer', '対象顧客', 'text', { group: '設計' }), sel('phase', '購買フェーズ', O.phase, { group: '設計' }),
       links('kpis', '評価KPI', ['kpi'], { group: '設計' }), T('expected', '期待効果', { group: '設計' }),
       f('budget', '予算（円）', 'number', { group: '設計' }), f('effort', '工数（人日）', 'number', { group: '設計' }),
-      f('owner', '担当者', 'text', { group: '設計' }),
+      f('owner', '担当者', 'member', { group: '設計' }),
       f('start', '開始日', 'date', { group: 'スケジュール' }), f('end', '終了日', 'date', { group: 'スケジュール' }), f('due', '期限', 'date', { group: 'スケジュール' }),
       f('ice', 'ICEスコア', 'ice', { group: '優先順位（ICE）', full: true }),
       T('result', '結果', { group: '振り返り' }), T('review', '振り返り', { group: '振り返り' }),
@@ -331,7 +332,7 @@
     fields: [
       f('title', 'タスク名', 'text', { required: true, full: true }),
       links('initiative', '関連施策', ['initiative']), sel('status', '状態', O.taskStatus),
-      f('owner', '担当者', 'text'), f('due', '期限', 'date'), sel('priority', '優先度', O.importance), T('note', 'メモ', { full: true }),
+      f('owner', '担当者', 'member'), f('due', '期限', 'date'), sel('priority', '優先度', O.importance), T('note', 'メモ', { full: true }),
     ],
     list: ['title', 'status', 'owner', 'due', 'priority'],
   });

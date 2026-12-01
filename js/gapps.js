@@ -151,17 +151,24 @@
     const st = S.state(); const biz = liveBiz(); const tomb = st.tombstones || {};
     const last = cfg().lastTasks || '';
     const used = new Set(); let pulled = 0;
-    const live = st.records.filter(r => r.type === 'task' && biz.has(r.bizId));
+    // each person's Google ToDo id is kept under their own key (team data is shared, Google lists are personal)
+    const meKey = M.Team?.me() || 'local';
+    const myGid = (r) => (r.data.gTaskIds || {})[meKey];
+    const setGid = (r, id) => S.update(r.id, { gTaskIds: Object.assign({}, r.data.gTaskIds || {}, { [meKey]: id }) }, { quiet: true, track: false });
+    // in a team only my own tasks go to my ToDo; working alone, all tasks
+    const team = !!M.Cloud?.enabled();
+    const live = st.records.filter(r => r.type === 'task' && biz.has(r.bizId) && (!team || M.Team?.isMine(r)));
+    const liveIds = new Set(live.map(r => r.id));
     for (const r of live) {
-      const g = (r.data.gTaskId && byId.get(r.data.gTaskId)) || byMos.get(r.id);
+      const g = (myGid(r) && byId.get(myGid(r))) || byMos.get(r.id);
       const want = X.taskBody(r);
       if (!g) {
-        if (r.data.gTaskId && last && (r.updatedAt || '') <= last) { S.remove(r.id); pulled++; continue; } // deleted in Google ToDo
+        if (myGid(r) && last && (r.updatedAt || '') <= last) { S.remove(r.id); pulled++; continue; } // deleted in my Google ToDo
         const c = await j(T, body('POST', want));
-        S.update(r.id, { gTaskId: c.id }, { quiet: true, track: false }); used.add(c.id); continue;
+        setGid(r, c.id); used.add(c.id); continue;
       }
       used.add(g.id);
-      if (r.data.gTaskId !== g.id) S.update(r.id, { gTaskId: g.id }, { quiet: true, track: false });
+      if (myGid(r) !== g.id) setGid(r, g.id);
       const gDue = g.due ? g.due.slice(0, 10) : '';
       const gDone = g.status === 'completed', aDone = want.status === 'completed';
       const core = g.title === want.title && gDue === (want.due ? want.due.slice(0, 10) : '') && gDone === aDone;
@@ -181,9 +188,10 @@
     for (const g of gtasks) {
       if (used.has(g.id)) continue;
       const m = MARK.exec(g.notes || '');
-      if (m) { if (tomb[m[1]] || !S.get(m[1])) await j(T + '/' + enc(g.id), { method: 'DELETE' }).catch(() => { }); continue; }
+      // deleted in the app, or (in a team) no longer my task -> remove from my ToDo
+      if (m) { if (tomb[m[1]] || !S.get(m[1]) || !liveIds.has(m[1])) await j(T + '/' + enc(g.id), { method: 'DELETE' }).catch(() => { }); continue; }
       if (!target || !g.title) continue;
-      const r = S.create('task', { title: g.title, due: g.due ? g.due.slice(0, 10) : '', status: g.status === 'completed' ? '完了' : '未着手', note: (g.notes || '').trim(), gTaskId: g.id }, { bizId: target, silent: true });
+      const r = S.create('task', { title: g.title, due: g.due ? g.due.slice(0, 10) : '', status: g.status === 'completed' ? '完了' : '未着手', note: (g.notes || '').trim(), owner: M.Team?.me() || undefined, gTaskIds: { [meKey]: g.id } }, { bizId: target, silent: true });
       await j(T + '/' + enc(g.id), body('PATCH', { notes: X.taskBody(r).notes })).catch(() => { });
       pulled++;
     }

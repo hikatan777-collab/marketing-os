@@ -318,7 +318,7 @@
         h('div.card', h('h3', 'ステータス別の件数'), M.Charts.pie(M.OPT.initStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || 'アイデア') === s).length }))))) : null,
       noBasis.length ? h('div.sugg', '根拠や関連情報が紐付いていない施策が ' + noBasis.length + ' 件あります：', noBasis.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id))), h('div.why', '「なぜこの施策をやるのか」を後から振り返れるよう、根拠・関連戦略・関連課題を紐付けましょう。')) : null,
       M.EntityList('initiative', { views: ['kanban', 'table', 'calendar'], columns: ['title', 'category', 'status', 'priority', 'ice', 'budget', 'owner', 'due'],
-        renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.initStatus, r => [r.data.category, M.Calc.ice(r.data.ice) != null ? 'ICE ' + M.Calc.ice(r.data.ice).toFixed(1) : null, r.data.owner, r.data.due ? '〆' + r.data.due : null].filter(Boolean).map(t => h('span', t)), open), calendar: () => M.calendarView(events, '_initCal') },
+        renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.initStatus, r => [r.data.category, M.Calc.ice(r.data.ice) != null ? 'ICE ' + M.Calc.ice(r.data.ice).toFixed(1) : null, (r.data.owner ? M.Team.label(r.data.owner) : null), r.data.due ? '〆' + r.data.due : null].filter(Boolean).map(t => h('span', t)), open), calendar: () => M.calendarView(events, '_initCal') },
         extraActions: () => [{ label: 'タスクを追加', run: (r) => UI.recordDrawer('task', null, { initiative: [r.id], status: '未着手' }) }, { label: '検証を作成', run: (r) => UI.recordDrawer('experiment', null, { title: S.titleOf(r) + ' の検証', initiative: [r.id], hypothesis: r.data.relHypo || [] }) }, ...(M.GApps?.enabled() ? [M.GApps.draftAction('initiative')] : [])] })));
   });
 
@@ -330,7 +330,7 @@
       M.GApps ? M.GApps.bar(' ToDo（タスク）') : null,
       overdue.length ? h('div.sugg.bad', '期限切れのタスクが ' + overdue.length + ' 件あります：', overdue.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id)))) : null,
       rows.length ? h('div.card', { style: { marginBottom: '14px' } }, h('h3', '進み具合'), M.Charts.hbar(M.OPT.taskStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || '未着手') === s).length, color: s === '完了' ? '#258579' : null })), { fmt: v => v + '件' })) : null,
-      M.EntityList('task', { views: ['kanban', 'table'], extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []), renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [r.data.owner, r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
+      M.EntityList('task', { views: ['kanban', 'table'], defaults: M.Team?.me() ? { owner: M.Team.me(), status: '未着手' } : undefined, extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []), renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [(r.data.owner ? M.Team.label(r.data.owner) : null), r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
   });
 
   // ---------- Calendar ----------

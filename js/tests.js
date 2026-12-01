@@ -215,6 +215,34 @@
     await t('チーム共有', '組織に入っていないときは共有しない', () => !Cl.enabled());
   }
 
+  // ---------- Team (js/views-org.js) ----------
+  {
+    const Tm = M.Team;
+    await t('チーム', 'メニュー：ホーム・チーム／予定・タスク／体系図が上に並び、その下に工程別のページ', () => {
+      const g = M.NAV.map(x => x.group);
+      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV[3].section === 'マーケティングの工程' &&
+        M.NAV[0].items.some(([r]) => r === 'team') && M.NAV.find(x => x.group === 'MAP').items[0][0] === 'flow';
+    });
+    await t('チーム', '担当者は「メンバー」から選ぶ項目になっている（タスク・施策）', () =>
+      M.ENTITIES.task.fields.find(f => f.key === 'owner').type === 'member' && M.ENTITIES.initiative.fields.find(f => f.key === 'owner').type === 'member');
+    await t('チーム', '以前の手入力の担当者名もそのまま表示される', () => Tm.keyOf('山田') === '山田' && Tm.label('山田') === '山田' && Tm.label('') === '—');
+    await t('チーム', '担当中の仕事の集計（完了は含めず、期限切れ・今日・今週を数える）', () => {
+      const b = S.createBiz({ name: 'チーム集計' });
+      const d = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+      S.create('task', { title: 'a', due: d(-2), status: '進行中' }); S.create('task', { title: 'b', due: d(0), status: '未着手' });
+      S.create('task', { title: 'c', due: d(3), status: '未着手' }); S.create('task', { title: 'd', due: d(1), status: '完了' });
+      S.create('initiative', { title: 'e', due: d(5), status: '実行中' }); S.create('initiative', { title: 'f', status: '中止' });
+      const s = Tm.summarize(Tm.work('biz'));
+      S.removeBiz(b.id);
+      return s.tasks === 3 && s.inits === 1 && s.overdue === 1 && s.today === 1 && s.week === 2;
+    });
+    await t('チーム', 'チームページ・体系図が表示できる', async () => {
+      location.hash = '#/team'; await sleep(200); const a = document.getElementById('main').innerText;
+      location.hash = '#/flow'; await sleep(200); const b = document.getElementById('main').innerText;
+      return /チーム（誰が何を）/.test(a) && /未割り当て/.test(a) && /マーケティング体系図/.test(b) && document.querySelectorAll('.map-col').length === 8 && !/エラーが発生/.test(a + b);
+    });
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];
