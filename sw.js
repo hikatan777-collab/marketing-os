@@ -2,7 +2,7 @@
    Strategy: network first (always the latest version when online), cache as fallback (offline).
    Only the app's own files are cached. User data lives in IndexedDB and is never touched here. */
 'use strict';
-const CACHE = 'marketing-os-v9'; // bump when files are added/removed
+const CACHE = 'marketing-os-v10'; // bump when files are added/removed
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/core.js', './js/content.js', './js/calc.js', './js/schema.js', './js/components.js', './js/charts.js',
@@ -12,7 +12,7 @@ const APP_FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP_FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,8 +25,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // fonts etc.: browser default
   if (url.pathname.endsWith('/tests.html') || url.pathname.includes('/js/tests.js') || url.pathname.includes('/api/')) return;
+  // always ask the server whether the file changed (skip the browser's 10-minute cache), so an update shows on the next open
+  const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req, { cache: 'no-cache' });
   e.respondWith(
-    fetch(req).then(res => {
+    fresh.then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))

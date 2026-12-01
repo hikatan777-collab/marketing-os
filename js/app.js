@@ -217,7 +217,13 @@
     M.applyTheme();
     // Installable app (PWA): offline cache + ask the browser to keep data (not auto-delete when space runs low)
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.MOS_DB_NAME) {
-      navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker', e));
+      // when a new version of the app takes over, reload once so the new screens show right away
+      const hadController = !!navigator.serviceWorker.controller; let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; S.flush().finally(() => location.reload()); } });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        reg.update().catch(() => { });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
+      }).catch(e => console.warn('service worker', e));
     }
     if (navigator.storage?.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { M.storagePersisted = !!p; }).catch(() => { });
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); M.installPrompt = e; if (M.parseHash().name === 'settings') M.render(); });
