@@ -8,15 +8,13 @@
 
   UI.guide = (route) => {
     const g = M.GUIDES[route]; if (!g) return null;
-    const key = 'guideOpen_' + route;
-    const open = S.settings()[key] !== false;
-    const d = h('details.guide', { open },
-      h('summary', h('span', '📘 このページのガイド（WHY / WHAT / HOW / EVIDENCE / OUTPUT / NEXT）'), h('span.muted.small', '開閉')),
+    // always starts closed; tap to read it
+    const d = h('details.guide',
+      h('summary', h('span', '📘 このページのガイド'), h('span.small.guide-hint', h('span.when-closed', '押すと開く ▼'), h('span.when-open', '閉じる ▲'))),
       h('div.guide-body',
         [['WHY', 'なぜこの作業をするのか', g.why], ['WHAT', '何を調べる・考えるのか', g.what], ['HOW', 'どのように進めるのか', g.how],
         ['EVIDENCE', '何を根拠に判断するのか', g.evidence], ['OUTPUT', '何を明確にするのか', g.output], ['NEXT', '次に何をするのか', g.next]]
           .map(([k, sub, t]) => h('div.guide-item', h('b', k + '｜' + sub), t))));
-    d.addEventListener('toggle', () => S.setSetting(key, d.open));
     return d;
   };
 

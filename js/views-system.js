@@ -30,7 +30,6 @@
       h('div.card', h('h2', '表示'), h('div.form-grid',
         h('div.field', h('label.fl', 'テーマ'), theme),
         h('div.field', h('label.fl', '表示名'), (() => { const i = h('input', { type: 'text', value: st.userName || '', placeholder: 'このPC内のみで使用' }); i.addEventListener('change', () => { S.setSetting('userName', i.value.trim()); M.render(); }); return i; })()),
-        h('div.field', h('label.fl', 'ガイド表示'), h('button.btn', { on: { click: () => { Object.keys(S.settings()).filter(k => k.startsWith('guideOpen_')).forEach(k => S.setSetting(k, true)); M.toast('すべてのガイドを開いた状態に戻しました'); } } }, 'すべてのガイドを再表示')),
         h('div.field', h('label.fl', 'キーボード操作'), h('p.small', 'Ctrl+K：全体検索　Esc：ダイアログを閉じる　Tab：項目移動')))),
       (() => {
         const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
