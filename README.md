@@ -1,51 +1,40 @@
 # Marketing OS
 
-「マーケティングを、感覚ではなく仕組みで回す」ための統合管理アプリです。
-リサーチ → 分析 → 戦略 → 施策 → 数値 → 実行 → 検証 → 改善 → ナレッジ を一元管理します。
+「マーケティングを、感覚ではなく仕組みで回す」ための、会社（組織）向けのマーケティング管理アプリです。
+リサーチ → 分析 → 戦略 → 設計 → 実行 → 検証・改善 → ナレッジ の流れと、顧客・お金・チームの仕事を一元管理します。
 
-## 起動方法
+- **アプリのURL**：https://hikatan777-collab.github.io/marketing-os/ （PC・スマホのブラウザ。ホーム画面にインストール可、オフライン対応）
+- **使い方の概要**：[これまでの開発内容.md](これまでの開発内容.md)
+- **開発を引き継ぐ人・Claude へ**：まず [CLAUDE.md](CLAUDE.md) を読んでください
 
-**`start.bat` をダブルクリック**してください。ローカルサーバーが起動し、ブラウザ（http://localhost:8765/）が開きます。
-黒いウィンドウを閉じるとサーバーが停止します。インストールは不要です（Windows 標準の PowerShell を使用）。
+## はじめ方
+1. URL を開いて「Googleでログイン」
+2. 招待制です。組織の管理者から招待されたGoogleアカウントで使えます（招待されていないと中に入れません）
+3. 管理者は「設定 → チーム（組織）でデータを共有」で、メンバーの追加と招待メールの送信ができます
 
-- 初回は「サンプル事業で試す」を押すと、入力例の入った事業（🧪サンプル）で全機能を確認できます。不要になったら事業管理から削除できます。
-- `index.html` を直接開いてもAI以外の機能は使えますが、**データの保存場所が別**になります。普段は start.bat から起動してください。
+## データについて
+- 組織のデータは Firebase（Google の Cloud Firestore・東京）に保存され、組織のメンバーだけが読み書きできます
+- 端末内（ブラウザの IndexedDB）にも保存され、オフラインでも使えます
+- AI機能はありません（2026-11-30 に削除）。データを外部に送るのは、上の組織の共有と、各自がオンにした Google 連携（ドライブ・カレンダー・ToDo・Gmail）だけです
+- 「設定 → バックアップを保存」で全データを JSON に書き出せます
 
-## スマホ（Android）で使う
+## PC でローカルに動かす（開発・確認用）
+`start.bat` をダブルクリックすると、ローカルサーバー（http://localhost:8765/）が起動します。
+自動テストは `http://localhost:8765/tests.html`（テスト専用のデータベースを使い、通常のデータには触れません）。
 
-公開URL **https://hikatan777-collab.github.io/marketing-os/** をスマホの Chrome で開き、「︙ → アプリをインストール」でホーム画面に追加できます。一度開けば**オフラインでも動きます**。
-このフォルダは GitHub のリポジトリと連携しており、`git push` で公開版が更新されます。詳しくは [PUBLISH.md](PUBLISH.md) を参照してください。
-
-- 事業のデータは GitHub にはアップロードされず、各端末のブラウザの中に保存されます。
-- **PCとスマホの同期**：「設定 → PCとスマホの同期（Googleドライブ）」で、両方の端末から同じGoogleアカウントで接続すると、データが自動でそろいます。データはあなたのGoogleドライブの「Marketing OS 同期データ（削除しないでください）」フォルダに保存されます。
-- **Googleカレンダー・ToDo・Gmailとの連動**：「設定 → Googleカレンダー・ToDo・Gmail との連動」でオン。メニュー「📅 スケジュール」から使います。
-- 同期を使わない場合は「設定 → バックアップを保存」→ もう一方の端末で「バックアップから復元」で移せます。
-
-## AI機能について
-
-AI機能（AIアシスタント・AI要約など）は、利用者の指示により削除しました（2026-11-30）。データが送られる先は、自分で同期を接続した場合のあなた自身のGoogleドライブだけです。
-
-## データの保存とバックアップ
-
-- データはブラウザ内（IndexedDB）に保存され、ページ更新やPC再起動後も保持されます。
-- **設定 → バックアップを保存** で全データ（添付ファイル含む）を1つのJSONに書き出せます。定期的に保存してください。別PCへの移行もこのファイルで行えます。
-
-## テスト
-
-start.bat で起動した状態で http://localhost:8765/tests.html を開くと、自動テスト（計算式・§25の統合シナリオ）が実行されます。テスト専用のデータベースを使うため、通常のデータには影響しません。
-
-## 設計資料
-
+## 資料
 | 資料 | 内容 |
 |---|---|
-| [REQUIREMENTS.md](REQUIREMENTS.md) | 要件定義と実装方針 |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | システム構成・技術選定の理由 |
-| [DATABASE.md](DATABASE.md) | データベース設計（論理モデルと実装の対応） |
-| [UI_DESIGN.md](UI_DESIGN.md) | 画面・デザイン設計 |
-| [MARKETING_LOGIC.md](MARKETING_LOGIC.md) | マーケティング理論・計算ロジック |
-| [ROADMAP.md](ROADMAP.md) | 開発ロードマップ |
-| [PROGRESS.md](PROGRESS.md) | 実装進捗・テスト結果・未実装機能 |
+| [CLAUDE.md](CLAUDE.md) | 開発を引き継ぐためのルール（読む順番・更新する資料） |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | 現在の状態と作業の履歴 |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | 決定事項 |
+| [docs/SPEC.md](docs/SPEC.md) | アプリの仕様 |
+| [docs/PRINCIPLES.md](docs/PRINCIPLES.md) | 設計思想 |
+| [docs/DESIGN_RULES.md](docs/DESIGN_RULES.md) | デザインのルール |
+| [docs/DEV_RULES.md](docs/DEV_RULES.md) | 開発のルールと手順 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 構成とデータ |
+| [docs/MARKETING_LOGIC.md](docs/MARKETING_LOGIC.md) | 計算式と判断ロジック |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | 公開と運用の手順 |
 
 ## キーボード操作
-
 Ctrl+K 全体検索 ／ Esc ダイアログを閉じる

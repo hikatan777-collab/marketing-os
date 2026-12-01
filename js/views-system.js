@@ -17,7 +17,7 @@
           h('div.list-item', h('div.grow', h('b', 'JSONバックアップ / 復元'), h('div.small.muted', 'すべての事業・データ・添付ファイルを1ファイルで書き出し／復元できます。')), h('a.btn.sm', { href: '#/settings' }, '設定へ')))),
         h('div.card', h('h2', '今後の連携候補（未実装）'), h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', 'サービス'), h('th', '取得データ'), h('th', '連携先'), h('th', '状態'))), h('tbody', planned.map(p => h('tr', p.map(x => h('td.small', x)), h('td', UI.badge('未実装'))))))),
           h('p.small.muted', '連携時は各サービスのAPI仕様・利用規約・取得制限に従い、取得元と取得日時を記録します。未取得の指標は0として扱いません。'))),
-      h('div.card', { style: { marginTop: '14px' } }, h('h2', 'データ構造（開発者向け）'), h('p.small', '詳細は DATABASE.md を参照してください。JSONバックアップの形式をそのまま外部連携の入出力に利用できます。')));
+      h('div.card', { style: { marginTop: '14px' } }, h('h2', 'データ構造（開発者向け）'), h('p.small', '詳細は docs/ARCHITECTURE.md（データモデル）を参照してください。JSONバックアップの形式をそのまま外部連携の入出力に利用できます。')));
   });
 
   // ---------- Settings ----------
@@ -41,7 +41,7 @@
         return h('div.card', { style: { marginTop: '14px' } }, h('h2', 'スマホ・アプリとして使う'),
           standalone ? h('p', UI.badge('アプリとして起動中', 'ok'), ' ホーム画面のアイコンから開いています。一度開けばオフラインでも使えます。')
             : M.installPrompt ? h('div.row', h('button.btn.primary', { on: { click: async () => { M.installPrompt.prompt(); const r = await M.installPrompt.userChoice; M.installPrompt = null; M.toast(r.outcome === 'accepted' ? 'インストールしました' : 'インストールを中止しました'); M.render(); } } }, '📲 アプリとしてインストール'), h('span.small.muted', 'ホーム画面にアイコンが追加されます'))
-              : h('p.small', online ? 'Androidの Chrome で、右上の「︙」→「アプリをインストール」（または「ホーム画面に追加」）を選ぶと、アプリとして使えます。' : 'スマホで使うには、アプリをWebに公開する必要があります。手順は PUBLISH.md（アプリのフォルダ内）を参照してください。'),
+              : h('p.small', online ? 'Androidの Chrome で、右上の「︙」→「アプリをインストール」（または「ホーム画面に追加」）を選ぶと、アプリとして使えます。' : 'スマホで使うには、アプリをWebに公開する必要があります。手順は docs/OPERATIONS.md（アプリのフォルダ内）を参照してください。'),
           h('p.small', 'データの保護：', M.storagePersisted ? UI.badge('自動削除されない設定になっています', 'ok') : UI.badge('ブラウザの空き容量が少ないと削除される可能性があります', 'warn')),
           h('p.small.muted', M.Sync?.enabled() ? 'データはこの端末のブラウザに保存され、下の「PCとスマホの同期」でGoogleドライブを通じてもう一方の端末とそろえられます。' : 'データはこの端末のブラウザの中に保存されます。PCとスマホでデータをそろえるには、下の「PCとスマホの同期」を使います。'));
       })(),
@@ -55,6 +55,6 @@
         h('div.row', h('button.btn.primary', { on: { click: () => exp(true) } }, 'バックアップを保存（添付ファイル含む）'), h('button.btn', { on: { click: () => exp(false) } }, 'バックアップを保存（データのみ）'), h('button.btn', { on: { click: imp } }, 'バックアップから復元'))),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'データのリセット'), h('p.small', 'すべての事業・データ・添付ファイルを削除します（設定は残ります）。'),
         h('button.btn.danger', { on: { click: async () => { if (await M.confirm('すべての事業とデータ（' + S.state().records.length + '件・添付ファイル含む）を完全に削除します。\nこの操作は取り消せません。先にバックアップを保存しましたか？' + (M.Cloud?.enabled() ? '\n※ 消えるのはこの端末のデータだけです。組織で共有しているデータは消えません。' : '') + (M.Sync?.enabled() ? '\n※ Googleドライブとの同期は解除されます（ドライブ側のデータは残ります）。' : ''), 'すべて削除', true)) { await S.resetAll(); M.toast('すべてのデータを削除しました'); M.go('#/home'); } } } }, 'すべてのデータを削除')),
-      h('div.card', { style: { marginTop: '14px' } }, h('h2', 'Marketing OS について'), h('p.small', 'マーケティングを、感覚ではなく仕組みで回す。'), h('p.small.muted', 'データ形式 v1 ／ 設計資料：REQUIREMENTS.md ほか ／ テスト：tests.html')));
+      h('div.card', { style: { marginTop: '14px' } }, h('h2', 'Marketing OS について'), h('p.small', 'マーケティングを、感覚ではなく仕組みで回す。'), h('p.small.muted', 'データ形式 v1 ／ 設計資料：docs/SPEC.md ほか ／ テスト：tests.html')));
   });
 })(window.MOS);

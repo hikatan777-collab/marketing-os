@@ -1,0 +1,90 @@
+# ARCHITECTURE — 構成とデータ
+
+> 構成・データ形式・同期・認証を変えたら、ここを更新します。最終更新：2026-12-01
+
+## 1. 全体構成
+```
+[利用者のブラウザ（PC・スマホ）]
+  index.html + css/app.css + js/*.js（ビルドなし、GitHub Pages から配信）
+  ├ IndexedDB：アカウントごとの DB（marketing-os / marketing-os-u-<hash>）… 端末内のデータ
+  ├ Service Worker（sw.js）：オフライン用キャッシュ、毎回更新確認
+  ├ Google Identity Services（accounts.google.com/gsi/client）：Googleログインのトークン
+  ├→ Firebase Auth（REST：signInWithIdp / securetoken）… Googleのトークンを Firebase のログインに交換
+  ├→ Cloud Firestore（REST）… 組織の共有データ（東京、Spark プラン）
+  ├→ Google Drive / Calendar / Tasks / Gmail API（REST）… 連携（利用者がオンにした場合）
+  └→ Facebook Graph API（REST）… インスタ自動取得（未設定のため停止中）
+```
+- サーバーは持たない。GitHub Pages：https://hikatan777-collab.github.io/marketing-os/ （リポジトリ hikatan777-collab/marketing-os、main の / を公開、`.nojekyll`）
+- ローカル：`start.bat` → `tools/serve.ps1`（PowerShell の静的サーバー、:8765。`/api/status` のみ）
+
+## 2. ファイルの役割（js/）
+| ファイル | 役割 |
+|---|---|
+| core.js | DOMヘルパー `M.h`、`U`（ユーティリティ）、`M.Store`（IndexedDB・状態・保存・バックアップ・tombstones・`updatedBy`）、ルーター、モーダル |
+| content.js | 文言データ：ガイド、用語集、学習、12ステップ `M.FLOW`、記入例、かんたん入力の項目 |
+| calc.js | 計算・判断ロジック（`M.Calc`） |
+| schema.js | メニュー `M.NAV`、選択肢 `M.OPT`、記録の定義 `M.ENTITIES`（`def()`）、事業の項目 |
+| components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files…）、記録の引き出し、根拠をたどる、用語の「?」 |
+| charts.js | SVGグラフ `M.Charts`（line/bar/pie/scatter/funnel/heat/hbar/radar） |
+| views-*.js | 各ページ（home・entity・analysis・strategy・design・operation・improve・system・mail・org・finance・bench） |
+| google.js | Googleログイン共通（`M.Google`：スコープ、トークン、`authorize`、`api`） |
+| auth.js | ログイン必須・ログイン画面・アカウント別DB・ログアウト・案内画面（`M.Auth`） |
+| sync.js | Googleドライブ同期（個人利用）と、まとめ方 `M.Sync.merge`・`hash`、右上☁ボタン |
+| cloud.js | 組織のデータ共有（`M.Cloud`：Firebase ログイン、Firestore、組織・メンバー、招待メール、招待制 `gate`） |
+| gapps.js | Googleカレンダー・ToDo・Gmail（`M.GApps`） |
+| views-org.js | `M.Team`（メンバー、担当者、チームの仕事、自分の今日の仕事、マーケティングマップ） |
+| views-finance.js | `M.Fin`（損益・資金繰り・損益分岐点・顧客商談） |
+| views-bench.js | `M.Bench`（競合ベンチマーク） |
+| instagram.js | `M.Instagram`（インスタ自動取得、`APP_ID` 未設定で非表示）。コールバックは ig-callback.html |
+| app.js | 起動（ログイン→DB選択→読み込み→招待制→描画）、サイドバー、上部バー、スマホのメニュー操作、サービスワーカー登録 |
+| tests.js | 自動テスト（tests.html から） |
+
+## 3. データモデル（端末内の state、`M.Store`）
+```
+state = {
+  schemaVersion, currentBusinessId,
+  businesses: [{ id, createdAt, updatedAt, updatedBy, data:{ name, mode, price, cost, varCost, fixedCost, salesTarget, ... } }],
+  records:    [{ id, type, bizId, createdAt, updatedAt, createdBy, updatedBy, data:{...}, history:[{at, by, fields, before}], fav }],
+  docs:       { [bizId]: { [key]: { ...シートの中身, _updatedAt, _updatedBy, _versions:[...] } } },
+  activity:   [{ at, bizId, text, link }],          // 端末ごと（共有しない）
+  tombstones: { [id]: deletedAt },                  // 削除の記録（同期で相手に削除を伝える）
+  settings:   { theme, navAccordion, sync:{...}, gapps:{...}, cloud:{orgId, orgName, role, lastPull, lastPush, members:[...]}, igAccount, ... }  // 端末・アカウントごと（共有しない）
+}
+files（別ストア）：添付ファイルの Blob（キー＝fileId）
+```
+- 記録の種類（type）：r-market, r-customer, r-competitor, r-company, r-sns, r-ad, r-review, r-search, segment, persona, strategyCandidate, product, channel, appeal, content, kpi, initiative, task, budget, issue, hypothesis, experiment, improvement, knowledge, idea, term, actual, bench, benchsnap, plmonth, cashitem, customer
+- 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven 等
+- 記録どうしのつながりは ID の配列（`links` 型）。被参照は計算で求める
+- 担当者 `owner` はメンバーのメールアドレス（小文字）か、以前の手入力の名前
+- タスクの Google ToDo 対応付け：`data.gTaskIds = { [自分のメール]: googleTaskId }`（人ごと）
+
+## 4. まとめ方（同期の共通ルール：`M.Sync.merge`）
+- 事業・記録は ID ごとに `updatedAt` が新しい方、文書はキーごとに `_updatedAt` が新しい方
+- tombstones にある ID は消す。消えた記録を参照している `links` からも外す。事業が消えたらその記録・文書も消す
+- 結果は作成順に並べ直す（どちらの端末でまとめても同じ結果＝同期が往復し続けない）
+
+## 5. 組織のデータ共有（Firestore）
+```
+users/{email}                     { orgId }                   本人か、その組織の管理者が書ける
+orgs/{orgId}                      { name, createdBy, createdAt } メンバーが読める、管理者が更新
+orgs/{orgId}/members/{email}      { role: admin|member, email, name, addedBy, addedAt }
+orgs/{orgId}/items/{itemId}       { kind: biz|rec|doc|del, json, updatedAt, updatedBy, deleted, syncAt(サーバー時刻) }
+orgs/{orgId}/files/{fileId_n}     { n, total, name, type, data(bytes) }   添付ファイルの分割（約700KBずつ、10MBまで）
+```
+- ルール：firestore.rules（Firebase コンソールにも同じものを公開済み）。メンバーだけ読み書き、メンバー管理は管理者のみ、作成者が最初の管理者
+- 受け取り：`syncAt > lastPull − 5秒` を runQuery（300件ずつ）。サーバー時刻なので端末の時計のずれに強い
+- 送信：`updatedAt > lastPush` かつ、他の人から届いたばかりでないもの（`seen`）を commit（200件ずつ、`syncAt` は REQUEST_TIME）
+- タイミング：保存の2秒後、画面に戻ったとき、オンライン復帰、表示中は20秒ごと。メンバー一覧は5分ごと
+- 組織から外された（403 かつ所属が見つからない）→ `settings.cloud` を消して再読み込み → 招待制の画面
+
+## 6. ログインと認証
+- Googleログイン：GIS のトークン（約1時間、`mos-google-token`、ログイン中のアカウントと一致するものだけ使う）。ログイン時は `select_account`、それ以外は `login_hint` でアカウントを固定
+- スコープ：id（openid, userinfo.email, userinfo.profile）／drive.file／カレンダー（calendar.app.created, calendar.calendarlist.readonly, calendar.events.readonly）／tasks／gmail.readonly・gmail.compose
+- Firebase ログイン：Googleのトークン → signInWithIdp → idToken＋refreshToken（`mos-fb-auth`、長く保てる）
+- 招待制：起動時、`settings.cloud.orgId` が無ければ users/{email} → orgs → members を確認。無ければ「招待されていません」
+- Google の OAuth 同意画面：**本番**（2026-12-01）。審査は受けていない（機密スコープの利用は「未確認のアプリ」表示・100人まで）
+
+## 7. オフラインと更新（sw.js）
+- ネット優先・キャッシュ予備（`fetch(..., {cache:'no-cache'})`）。APP_FILES をインストール時に `cache:'reload'` で保存
+- 新しい版を検知すると `skipWaiting` → `controllerchange` で1回だけ自動再読み込み（app.js）
+- ファイルを増減したら `CACHE` の版を上げる

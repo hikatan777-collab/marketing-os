@@ -7,5 +7,5 @@ foreach ($f in 'index.html', 'manifest.webmanifest', 'sw.js', 'tests.html') { Co
 foreach ($d in 'css', 'js', 'icons') { Copy-Item (Join-Path $Root $d) (Join-Path $Out $d) -Recurse }
 $n = (Get-ChildItem $Out -Recurse -File).Count
 Write-Host "公開用フォルダを作成しました（$n ファイル）: $Out"
-Write-Host "この publish フォルダの中身をすべて GitHub にアップロードしてください（手順は PUBLISH.md）。"
+Write-Host "この publish フォルダの中身をすべて GitHub にアップロードしてください（手順は docs/OPERATIONS.md）。"
 Start-Process explorer.exe $Out

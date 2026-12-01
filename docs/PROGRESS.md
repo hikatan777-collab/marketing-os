@@ -2,6 +2,26 @@
 
 最終更新：2026-12-01
 
+> 作業が終わるたびに「現在の状態」を書き換え、下の履歴に新しい回を**上に**追加してください。
+> 下の古い回の記録には、当時の内容（AI機能・旧メニュー名など）がそのまま残っています。今の仕様は docs/SPEC.md が正です。
+
+## 現在の状態（2026-12-01 時点）
+- **公開中**：https://hikatan777-collab.github.io/marketing-os/ （最新の commit を GitHub Pages に反映済み）
+- **自動テスト**：90 / 90 成功（tests.html）
+- **利用状況**：組織「lulu works 株式会社」、メンバー3人（管理者2・メンバー1）。招待制・Googleログイン本番
+- **動いている外部連携**：GitHub Pages、Firebase（Firestore・Auth、Spark）、Googleログイン、Googleドライブ同期（個人利用時）、Googleカレンダー・ToDo・Gmail（各自がオンにした場合）
+- **止めているもの**：インスタ自動取得（`js/instagram.js` の `IG.APP_ID` が空。Meta 開発者登録の SMS 認証が届かず未完了。認証できたら Meta アプリを作り APP_ID を設定し、`ig-callback.html` のURLをリダイレクトURIに登録）
+- **未実装の候補**：Googleマップ自動取得（Places API・請求先登録が必要）、GA4・サーチコンソール・広告の自動取り込み、週次・月次レポート
+- **やりかけの作業**：なし
+- **注意**：本物の組織データでの動作確認は最小限に。確認用データは必ず消す（docs/DEV_RULES.md）
+
+---
+
+## 追加（2026-12-01 第15回：資料の整理）
+- 資料を docs/ に整理：SPEC（仕様）、PRINCIPLES（設計思想）、DESIGN_RULES（デザイン）、DEV_RULES（開発ルール）、ARCHITECTURE（構成とデータ）、MARKETING_LOGIC（計算ロジック、顧客・財務・ベンチマークを追記）、DECISIONS（決定事項 D-01〜D-19）、OPERATIONS（公開・運用、旧 PUBLISH.md）、PROGRESS（本書）
+- 初期の資料（REQUIREMENTS・ARCHITECTURE・DATABASE・UI_DESIGN・ROADMAP）は内容が古いため docs/archive/ に移動
+- CLAUDE.md に、新しいセッションで読む順番と、作業後に更新する資料のルールを記載
+
 ## 追加（2026-12-01 第14回：招待制と招待メール）
 - 招待制：Googleでログインしても、組織のメンバーでなければ「招待されていません」の画面になり中に入れない（端末で初回に確認し、以後は記憶）。組織から外された場合は共有を終了し、次の起動で入れなくなる
 - 招待メール：設定の「メンバーを追加して招待」で、追加と同時に招待メールの画面（Gmailからそのまま送信／メールアプリで送る／文面をコピー）。メンバー一覧の「✉ 招待」で再送も可
