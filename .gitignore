@@ -1,0 +1,10 @@
+# 公開しないもの
+publish/
+.claude/
+.env*
+*.local.*
+# バックアップ（事業データ）を誤って入れないため
+*backup*.json
+marketing-os-*.json
+Thumbs.db
+desktop.ini

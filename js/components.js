@@ -1,0 +1,536 @@
+/* Marketing OS — reusable UI components: guide, forms, pickers, record drawer */
+'use strict';
+(function (M) {
+  const { h, U, Store: S } = M;
+  const UI = M.UI = {};
+
+  UI.KIND = { fact: ['事実', 'fact'], interp: ['解釈', 'interp'], hypo: ['仮説', 'hypo'] };
+
+  UI.guide = (route) => {
+    const g = M.GUIDES[route]; if (!g) return null;
+    const key = 'guideOpen_' + route;
+    const open = S.settings()[key] !== false;
+    const d = h('details.guide', { open },
+      h('summary', h('span', '📘 このページのガイド（WHY / WHAT / HOW / EVIDENCE / OUTPUT / NEXT）'), h('span.muted.small', '開閉')),
+      h('div.guide-body',
+        [['WHY', 'なぜこの作業をするのか', g.why], ['WHAT', '何を調べる・考えるのか', g.what], ['HOW', 'どのように進めるのか', g.how],
+        ['EVIDENCE', '何を根拠に判断するのか', g.evidence], ['OUTPUT', '何を明確にするのか', g.output], ['NEXT', '次に何をするのか', g.next]]
+          .map(([k, sub, t]) => h('div.guide-item', h('b', k + '｜' + sub), t))));
+    d.addEventListener('toggle', () => S.setSetting(key, d.open));
+    return d;
+  };
+
+  UI.pageHead = (title, sub, actions) => h('div.page-head',
+    h('div', h('h1', title), sub ? h('p.sub', { style: { marginBottom: 0 } }, sub) : null),
+    actions ? h('div.row.no-print', actions) : null);
+
+  UI.empty = (msg, btnLabel, onClick) => h('div.empty', h('div', msg), btnLabel ? h('button.btn.primary', { on: { click: onClick } }, btnLabel) : null);
+
+  UI.stat = (label, value, meta, opts = {}) => h('div.card.tight.stat',
+    h('span.label', label),
+    h('span.value' + (value == null || value === '未計測' ? '.unmeasured' : ''), value == null ? '未計測' : value),
+    meta ? h('span.meta', meta) : null,
+    opts.progress != null ? h('div.progress', h('div', { style: { width: Math.max(0, Math.min(100, opts.progress)) + '%', background: opts.progress >= 100 ? 'var(--ok)' : opts.progress < 70 ? 'var(--warn)' : 'var(--primary)' } })) : null);
+
+  UI.badge = (text, cls = '') => h('span.badge' + (cls ? '.' + cls : ''), text);
+  UI.statusBadge = (v) => {
+    if (!v) return h('span.muted', '—');
+    const ok = ['完了', '確認済み', '確定', '採用', '支持された', '解決', '公開済み', '継続', 'メインターゲット'];
+    const warn = ['調査中', '実行中', '検証中', '仮設定', '準備中', '要再確認', '原因調査中', '対策中', '改善して再検証', '制作中', '検証準備中', '進行中', 'レビュー'];
+    const bad = ['中止', '不採用', '棄却された', '非ターゲット'];
+    return UI.badge(v, ok.includes(v) ? 'ok' : warn.includes(v) ? 'warn' : bad.includes(v) ? 'bad' : (v === '高' ? 'bad' : ''));
+  };
+
+  UI.recordLink = (id) => {
+    const r = S.get(id);
+    if (!r) return h('span.muted', '(削除済み)');
+    const def = M.ENTITIES[r.type];
+    return h('a', { href: 'javascript:void 0', on: { click: (e) => { e.preventDefault(); UI.openRecord(id); } }, title: def?.label }, (def ? '[' + def.label + '] ' : '') + U.truncate(S.titleOf(r), 40));
+  };
+
+  // Display value in table cell
+  UI.cell = (fd, v, r) => {
+    if (!fd) {
+      if (v && /At$/.test(v)) return '';
+      return v == null ? '' : String(v);
+    }
+    if (U.isBlank(v)) return h('span.muted', '—');
+    switch (fd.type) {
+      case 'number': return U.fmt(U.num(v));
+      case 'tags': case 'multiselect': return h('span', (v || []).map(t => h('span.tag', t)));
+      case 'links': return h('span', v.slice(0, 3).map(id => h('div.small', UI.recordLink(id))), v.length > 3 ? h('span.muted.small', ' 他' + (v.length - 3)) : null);
+      case 'select': return ['status', 'importance', 'progress', 'verify', 'decision', 'priority', 'urgency'].includes(fd.key) ? UI.statusBadge(v) : String(fd.labels?.[v] || v);
+      case 'rating': return '★'.repeat(U.num(v) || 0) + '☆'.repeat(5 - (U.num(v) || 0));
+      case 'url': return /^https?:\/\//i.test(v) ? h('a', { href: v, target: '_blank', rel: 'noopener noreferrer' }, U.truncate(v, 30)) : U.truncate(String(v), 30);
+      case 'ice': { const s = M.Calc.ice(v); return s == null ? h('span.muted', '—') : h('b', s.toFixed(1)); }
+      case 'files': return (v || []).length + '件';
+      case 'check': return v ? '✓' : '';
+      case 'textarea': return U.truncate(v, 50);
+      default: return U.truncate(String(v), 60);
+    }
+  };
+
+  // ---------- Field inputs ----------
+  UI.input = (fd, value, onChange) => {
+    const set = (v) => onChange(v);
+    switch (fd.type) {
+      case 'textarea': { const el = h('textarea', { value: value || '', rows: fd.full ? 3 : 2, placeholder: fd.placeholder || '' }); el.addEventListener('input', () => set(el.value)); return el; }
+      case 'number': {
+        const el = h('input', { type: 'text', inputmode: 'decimal', value: value ?? '', placeholder: fd.placeholder || '未入力（空欄＝未計測）' });
+        const warn = h('div.help', { style: { color: 'var(--bad)' } });
+        el.addEventListener('input', () => {
+          const raw = el.value.trim();
+          if (raw === '') { warn.textContent = ''; return set(null); }
+          const v = U.num(raw);
+          warn.textContent = v == null ? '数値として認識できません' : (v < 0 ? '負の値です。意図した値か確認してください' : '');
+          set(v == null ? raw : v);
+        });
+        return h('div', el, warn);
+      }
+      case 'date': case 'month': case 'url': { const el = h('input', { type: fd.type, value: value || '', placeholder: fd.type === 'url' ? 'https://…' : null }); el.addEventListener('input', () => set(el.value)); return el; }
+      case 'select': {
+        const el = h('select', h('option', { value: '' }, '—'), fd.options.map(o => h('option', { value: o, selected: o === value }, fd.labels?.[o] || o)));
+        el.addEventListener('change', () => set(el.value || null)); return el;
+      }
+      case 'multiselect': {
+        const cur = new Set(value || []);
+        return h('div.chips', fd.options.map(o => {
+          const cb = h('input', { type: 'checkbox', checked: cur.has(o) });
+          cb.addEventListener('change', () => { cb.checked ? cur.add(o) : cur.delete(o); set([...cur]); });
+          return h('label.chip', { style: { paddingRight: '8px' } }, cb, o);
+        }));
+      }
+      case 'check': { const cb = h('input', { type: 'checkbox', checked: !!value }); cb.addEventListener('change', () => set(cb.checked)); return h('label.row', cb, h('span.small', 'はい')); }
+      case 'rating': {
+        const el = h('select', h('option', { value: '' }, '未評価'), [1, 2, 3, 4, 5].map(i => h('option', { value: i, selected: U.num(value) === i }, i + ' ' + '★'.repeat(i))));
+        el.addEventListener('change', () => set(el.value ? Number(el.value) : null)); return el;
+      }
+      case 'tags': return UI.tagsInput(value || [], set);
+      case 'links': return UI.linksInput(fd, value || [], set);
+      case 'files': return UI.filesInput(value || [], set);
+      case 'ice': return UI.iceInput(value || {}, set);
+      case 'ab': return UI.abInput(value || {}, set);
+      default: { const el = h('input', { type: 'text', value: value || '', placeholder: fd.placeholder || '' }); el.addEventListener('input', () => set(el.value)); return el; }
+    }
+  };
+
+  UI.tagsInput = (tags, set) => {
+    tags = [...tags];
+    const wrap = h('div');
+    const chips = h('div.chips', { style: { marginBottom: '4px' } });
+    const inp = h('input', { type: 'text', placeholder: 'タグを入力してEnter', list: 'taglist-' + Math.random().toString(36).slice(2) });
+    const all = [...new Set(S.listAll().flatMap(r => Object.values(r.data).filter(Array.isArray).flat().filter(x => typeof x === 'string' && !/^[a-z-]{2,3}_[a-z0-9]+$/.test(x))))];
+    const dl = h('datalist', { id: inp.getAttribute('list') }, all.slice(0, 200).map(t => h('option', { value: t })));
+    const draw = () => { chips.innerHTML = ''; tags.forEach((t, i) => chips.appendChild(h('span.chip', t, h('button', { type: 'button', on: { click: () => { tags.splice(i, 1); set([...tags]); draw(); } } }, '×')))); };
+    const add = () => { inp.value.split(/[,、，]/).map(s => s.trim()).filter(Boolean).forEach(t => { if (!tags.includes(t)) tags.push(t); }); inp.value = ''; set([...tags]); draw(); };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
+    inp.addEventListener('blur', () => { if (inp.value.trim()) add(); });
+    draw(); wrap.append(chips, inp, dl); return wrap;
+  };
+
+  UI.linksInput = (fd, ids, set) => {
+    ids = [...ids];
+    const wrap = h('div');
+    const draw = () => {
+      wrap.innerHTML = '';
+      wrap.append(
+        h('div.chips', { style: { marginBottom: '4px' } }, ids.map((id, i) => h('span.chip', UI.recordLink(id), h('button', { type: 'button', on: { click: () => { ids.splice(i, 1); set([...ids]); draw(); } } }, '×')))),
+        h('button.btn.sm', { type: 'button', on: { click: async () => { const r = await UI.pickRecords(fd.targets, ids, fd.label); if (r) { ids = r; set([...ids]); draw(); } } } }, '＋ 紐付け'));
+    };
+    draw(); return wrap;
+  };
+
+  UI.pickRecords = (types, selected = [], title = '紐付ける情報を選択') => new Promise(res => {
+    const sel = new Set(selected);
+    const q = h('input', { type: 'search', placeholder: 'キーワードで絞り込み' });
+    const typeSel = h('select', h('option', { value: '' }, 'すべての種類'), types.map(t => h('option', { value: t }, M.ENTITIES[t]?.label || t)));
+    const list = h('div.picker-list');
+    const draw = () => {
+      list.innerHTML = '';
+      const kw = q.value.trim().toLowerCase();
+      const rows = types.filter(t => !typeSel.value || t === typeSel.value).flatMap(t => S.list(t))
+        .filter(r => !kw || JSON.stringify(r.data).toLowerCase().includes(kw))
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      if (!rows.length) list.appendChild(h('div.empty', '該当する情報がありません。先に該当ページで登録してください。'));
+      rows.forEach(r => {
+        const cb = h('input', { type: 'checkbox', checked: sel.has(r.id) });
+        cb.addEventListener('change', () => cb.checked ? sel.add(r.id) : sel.delete(r.id));
+        list.appendChild(h('label', cb, h('div', h('div', S.titleOf(r)), h('div.small.muted', M.ENTITIES[r.type]?.label + (r.data.facts ? '｜事実: ' + U.truncate(r.data.facts, 40) : '')))));
+      });
+    };
+    q.addEventListener('input', draw); typeSel.addEventListener('change', draw);
+    let done = false;
+    const m = M.modal({
+      kind: 'dialog', title, body: h('div.col', h('div.row', { style: { flexWrap: 'nowrap' } }, q, types.length > 1 ? typeSel : null), list),
+      foot: [h('span.small.muted', '複数選択できます'), h('div.row', h('button.btn', { on: { click: () => { done = true; m.close(); res(null); } } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => { done = true; m.close(); res([...sel]); } } }, '決定'))],
+      onClose: () => { if (!done) res(null); }
+    });
+    draw(); setTimeout(() => q.focus(), 30);
+  });
+
+  UI.filesInput = (files, set) => {
+    files = [...files];
+    const wrap = h('div');
+    const draw = () => {
+      wrap.innerHTML = '';
+      const box = h('div.att');
+      files.forEach((f, i) => {
+        const item = h('div.att-item', { title: f.name });
+        const isImg = (f.type || '').startsWith('image/');
+        const thumb = h('div', { style: { height: '70px', display: 'grid', placeItems: 'center', fontSize: '22px' } }, isImg ? '🖼' : (f.type === 'application/pdf' ? '📄' : '📎'));
+        item.append(thumb, h('div.nm', f.name), h('button.x', { type: 'button', on: { click: (e) => { e.stopPropagation(); S.deleteFile(f.fileId); files.splice(i, 1); set([...files]); draw(); } } }, '✕'));
+        item.style.cursor = 'pointer';
+        item.addEventListener('click', async () => { const u = await S.fileURL(f.fileId); if (u) window.open(u, '_blank'); else M.toast('ファイルが見つかりません'); });
+        if (isImg) S.fileURL(f.fileId).then(u => { if (u) thumb.replaceWith(h('img', { src: u, alt: f.name })); });
+        box.appendChild(item);
+      });
+      const add = h('button.btn.sm', { type: 'button', on: { click: async () => {
+        const picked = await U.pickFile('image/*,application/pdf,.png,.jpg,.jpeg,.webp,.gif,.pdf,.csv,.txt,.xlsx,.docx', true);
+        if (!picked || !picked.length) return;
+        for (const file of picked) {
+          if (file.size > 25 * 1024 * 1024) { M.toast(file.name + ' は25MBを超えています'); continue; }
+          try { files.push(await S.putFile(file)); } catch (e) { M.toast(e.message); }
+        }
+        set([...files]); draw();
+      } } }, '＋ ファイルを添付');
+      // paste screenshot
+      const paste = h('div.small.muted', { tabindex: 0, style: { border: '1px dashed var(--border)', padding: '6px', borderRadius: '6px', marginTop: '6px' } }, 'ここをクリックして Ctrl+V でスクリーンショットを貼り付け');
+      paste.addEventListener('paste', async (e) => {
+        const items = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/'));
+        for (const it of items) { const blob = it.getAsFile(); const file = new File([blob], 'screenshot-' + U.today() + '.png', { type: blob.type }); files.push(await S.putFile(file)); }
+        if (items.length) { set([...files]); draw(); }
+      });
+      wrap.append(box, h('div', { style: { marginTop: '6px' } }, add), paste);
+    };
+    draw(); return wrap;
+  };
+
+  UI.iceInput = (ice, set) => {
+    ice = Object.assign({}, ice);
+    const score = h('b');
+    const upd = () => { const s = M.Calc.ice(ice); score.textContent = s == null ? '未評価（3項目すべて入力すると算出）' : s.toFixed(1) + ' / 10'; set(Object.assign({}, ice)); };
+    const row = (k, label, help) => {
+      const s = h('select', h('option', { value: '' }, '—'), Array.from({ length: 10 }, (_, i) => h('option', { value: i + 1, selected: U.num(ice[k]) === i + 1 }, i + 1)));
+      s.addEventListener('change', () => { ice[k] = s.value ? Number(s.value) : null; upd(); });
+      const why = h('input', { type: 'text', value: ice[k + 'Why'] || '', placeholder: '評価根拠' });
+      why.addEventListener('input', () => { ice[k + 'Why'] = why.value; set(Object.assign({}, ice)); });
+      return h('tr', h('td', h('b', label), h('div.small.muted', help)), h('td', { style: { width: '90px' } }, s), h('td', why));
+    };
+    const el = h('div', h('div.table-wrap', h('table.tbl', h('tbody',
+      row('i', 'Impact', '成果への影響'), row('c', 'Confidence', '確信度（根拠の強さ）'), row('e', 'Ease', '実行のしやすさ')))),
+      h('div', { style: { marginTop: '6px' } }, 'ICEスコア（平均）：', score));
+    const s0 = M.Calc.ice(ice); score.textContent = s0 == null ? '未評価（3項目すべて入力すると算出）' : s0.toFixed(1) + ' / 10';
+    return el;
+  };
+
+  UI.abInput = (ab, set) => {
+    ab = Object.assign({}, ab);
+    const out = h('div', { style: { marginTop: '8px' } });
+    const calc = () => {
+      const r = M.Calc.abTest(ab.nA, ab.cA, ab.nB, ab.cB);
+      out.innerHTML = '';
+      if (!r) { out.append(h('div.small.muted', '4つの値を入力すると結果が表示されます。')); }
+      else if (r.error) out.append(h('div.sugg.bad', r.error));
+      if (r && !r.error) out.append(M.Charts.hbar([{ label: 'A ' + (ab.nameA || '（コントロール）'), value: r.pA, color: '#94A3B8' }, { label: 'B ' + (ab.nameB || '（テスト）'), value: r.pB }], { fmt: v => U.pct(v, 2) }));
+      if (r && !r.error) out.append(h('div.sugg' + (r.significant ? '.info' : ''),
+        h('div', `A: ${U.pct(r.pA, 2)}　B: ${U.pct(r.pB, 2)}　改善率: ${r.lift == null ? '—' : U.pct(r.lift)}　p値: ${r.p.toFixed(4)}`),
+        h('div.why', r.significant ? '有意水準5%で差があると判断できます（偶然の可能性は低い）。ただし期間・季節要因など他の条件差がないか確認してください。' : '統計的に有意な差とは言えません。サンプルを増やすか、データ不足で保留を検討してください。'),
+        r.small ? h('div.why', '⚠ 成果数が少ないため近似の精度が低い可能性があります。') : null));
+      const ss = M.Calc.sampleSize(ab.base, ab.mde);
+      out.append(h('div.small', { style: { marginTop: '6px' } }, '必要サンプル数の目安（各群）：', h('b', ss ? U.fmt(ss) + ' 人' : '基準CVRと検出したい改善率を入力'), h('span.muted', '（有意水準5%・検出力80%）')));
+    };
+    const num = (k, label) => { const i = h('input', { type: 'text', inputmode: 'decimal', value: ab[k] ?? '', placeholder: label }); i.addEventListener('input', () => { ab[k] = U.num(i.value); set(Object.assign({}, ab)); calc(); }); return h('div', h('label.fl', label), i); };
+    const nmA = h('input', { type: 'text', value: ab.nameA || '', placeholder: 'A案の内容' }); nmA.addEventListener('input', () => { ab.nameA = nmA.value; set(Object.assign({}, ab)); });
+    const nmB = h('input', { type: 'text', value: ab.nameB || '', placeholder: 'B案の内容' }); nmB.addEventListener('input', () => { ab.nameB = nmB.value; set(Object.assign({}, ab)); });
+    const el = h('div',
+      h('div.grid.g2', h('div', h('label.fl', 'A案（コントロール）'), nmA), h('div', h('label.fl', 'B案（テスト）'), nmB)),
+      h('div.grid.g4', { style: { marginTop: '8px' } }, num('nA', 'A 母数'), num('cA', 'A 成果数'), num('nB', 'B 母数'), num('cB', 'B 成果数')),
+      h('div.grid.g2', { style: { marginTop: '8px' } }, num('base', '基準CVR（%）'), num('mde', '検出したい改善率（%）')),
+      out);
+    calc(); return el;
+  };
+
+  // ---------- Generic form ----------
+  // returns { el, data } where data is a live working copy
+  // "?" mark explaining glossary terms that appear in a label
+  let termRe = null;
+  UI.termTip = (text) => {
+    if (!termRe) {
+      const terms = M.GLOSSARY.flatMap(([t]) => t.split(/\s*\/\s*|（|）/)).map(s => s.trim()).filter(s => s.length >= 2);
+      termRe = new RegExp('(' + [...new Set(terms)].sort((a, b) => b.length - a.length).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')');
+    }
+    const m = String(text).match(termRe); if (!m) return null;
+    const g = M.GLOSSARY.find(([t]) => t.split(/\s*\/\s*|（|）/).map(s => s.trim()).includes(m[1]));
+    if (!g) return null;
+    return h('button.term-tip', { type: 'button', title: g[0] + '：' + g[1], 'aria-label': g[0] + 'の意味', on: { click: (e) => { e.preventDefault(); e.stopPropagation(); M.modal({ kind: 'dialog', title: '用語：' + g[0], body: h('div', h('p', g[1]), h('p.small.muted', 'カテゴリー：' + (g[2] || '—')), h('a.small', { href: '#/glossary', on: { click: () => document.querySelectorAll('.modal-back').forEach(x => x.remove()) } }, '用語集を開く →')) }); } } }, '?');
+  };
+
+  UI.form = (fields, data, opts = {}) => {
+    data = Object.assign({}, data);
+    const el = h('div');
+    const basicKeys = opts.type && M.BASIC_FIELDS[opts.type];
+    const filled = (fd) => !U.isBlank(data[fd.key]) && !(fd.type === 'ice' && M.Calc.ice(data[fd.key]) == null);
+    const isBasic = (fd) => !basicKeys || fd.required || basicKeys.includes(fd.key) || filled(fd);
+    let simple = !!(basicKeys && opts.simple);
+    const sections = [];
+    let sec = null, curGroup;
+    const computedEls = [];
+    fields.forEach(fd => {
+      if (!sec || fd.group !== curGroup) {
+        curGroup = fd.group;
+        sec = { title: fd.group ? h('div.form-group-title', fd.group) : null, grid: h('div.form-grid'), items: [] };
+        if (sec.title) el.appendChild(sec.title); el.appendChild(sec.grid); sections.push(sec);
+      }
+      const kind = fd.kind ? UI.KIND[fd.kind] : null;
+      const label = h('label.fl', fd.label, fd.required ? h('span', { style: { color: 'var(--bad)' } }, ' *') : null, kind ? h('span.badge.' + kind[1], { style: { marginLeft: '6px' } }, kind[0]) : null, UI.termTip(fd.label));
+      const fdx = Object.assign({}, fd, { placeholder: fd.placeholder || M.example(opts.type || '', fd.key) });
+      let input;
+      if (fd.type === 'computed') {
+        input = h('div', { style: { padding: '6px 0' } }); computedEls.push([fd, input]);
+      } else {
+        input = UI.input(fdx, data[fd.key], (v) => { data[fd.key] = v; refreshComputed(); opts.onChange && opts.onChange(data); });
+      }
+      let body = input;
+      if (fd.certainty && opts.certainty) {
+        const c = h('select.cert', { 'aria-label': fd.label + 'の確度', title: '未確定：まだ決まっていない／仮設定：とりあえずの値／確定：決定済み' }, M.OPT.certainty.map(o => h('option', { value: o, selected: (data[fd.key + '__c'] || '未確定') === o }, o)));
+        c.addEventListener('change', () => { data[fd.key + '__c'] = c.value; opts.onChange && opts.onChange(data); });
+        body = h('div.field-row', input, c);
+      }
+      const box = h('div.field' + (fd.full || ['links', 'files', 'ice', 'ab', 'multiselect'].includes(fd.type) ? '.full' : ''), label, body, fd.help ? h('div.help', fd.help) : null);
+      sec.grid.appendChild(box); sec.items.push({ box, basic: isBasic(fd) });
+    });
+    // simple / full toggle
+    const hiddenCount = () => sections.reduce((a, s) => a + s.items.filter(i => !i.basic).length, 0);
+    const apply = () => sections.forEach(s => {
+      let visible = 0;
+      s.items.forEach(i => { const show = !simple || i.basic; i.box.style.display = show ? '' : 'none'; if (show) visible++; });
+      if (s.title) s.title.style.display = visible ? '' : 'none';
+      s.grid.style.display = visible ? '' : 'none';
+    });
+    if (basicKeys && hiddenCount()) {
+      const btn = h('button.btn.sm', { type: 'button' });
+      const lab = () => { btn.textContent = simple ? '▼ すべての項目を表示（あと' + hiddenCount() + '項目）' : '▲ かんたん入力に戻す'; };
+      btn.addEventListener('click', () => { simple = !simple; S.setSetting('formSimple', simple); apply(); lab(); });
+      lab();
+      el.prepend(h('div.sugg.info', { style: { marginBottom: '10px' } },
+        h('div.row', { style: { justifyContent: 'space-between' } }, h('span.small', simple ? '✏️ かんたん入力：まずは表示されている項目だけでOKです。分かる所から書きましょう。' : '📋 すべての項目を表示中。空欄のままでも保存できます。'), btn)));
+      const note = el.firstChild.querySelector('.small');
+      btn.addEventListener('click', () => { note.textContent = simple ? '✏️ かんたん入力：まずは表示されている項目だけでOKです。分かる所から書きましょう。' : '📋 すべての項目を表示中。空欄のままでも保存できます。'; });
+      apply();
+    }
+    const refreshComputed = () => computedEls.forEach(([fd, box]) => {
+      if (fd.compute === 'bizMargin') {
+        const r = M.Calc.bizMargin(data);
+        box.innerHTML = '';
+        box.append(r ? h('span', h('b', U.pct(r.pct)), h('span.muted.small', `（1件あたり粗利 ${U.yen(r.unit)}${r.varMissing ? '・変動費未入力のため含まず' : ''}）`)) : h('span.muted', '販売価格と原価を入力すると自動計算されます'));
+      }
+    });
+    refreshComputed();
+    return { el, data, get: () => data };
+  };
+
+  UI.validate = (fields, data) => {
+    const miss = fields.filter(f => f.required && U.isBlank(data[f.key]));
+    return miss.length ? miss.map(f => f.label).join('、') + ' は必須です' : null;
+  };
+
+  // ---------- Record drawer ----------
+  UI.openRecord = (id) => { const r = S.get(id); if (!r) return M.toast('この情報は削除されています'); UI.recordDrawer(r.type, id); };
+
+  UI.recordDrawer = (type, id, preset = {}, opts = {}) => {
+    const def = M.ENTITIES[type];
+    const rec = id ? S.get(id) : null;
+    const initial = rec ? rec.data : Object.assign({}, preset);
+    const form = UI.form(def.fields, initial, { type, simple: S.settings().formSimple !== false });
+    const tabs = h('div.tabs');
+    const panes = {};
+    const body = h('div');
+    const addTab = (key, label, pane) => {
+      panes[key] = pane;
+      const b = h('button.tab', { type: 'button', on: { click: () => show(key) } }, label); b.dataset.key = key; tabs.appendChild(b);
+    };
+    const show = (key) => { [...tabs.children].forEach(b => b.classList.toggle('active', b.dataset.key === key)); body.innerHTML = ''; body.appendChild(panes[key]()); };
+    addTab('form', '入力', () => form.el);
+    if (rec) {
+      addTab('lineage', '根拠をたどる', () => h('div',
+        h('p.small.muted', 'この情報が「なぜ」作られたのかを、紐付けをさかのぼって表示します（施策 → 戦略 → 分析 → リサーチ）。'),
+        UI.lineage(rec)));
+      addTab('links', '関連・被参照', () => {
+        const back = S.backlinks(rec.id);
+        const cited = UI.docsCiting(rec.id);
+        return h('div',
+          h('h3', 'この情報を参照している項目'),
+          back.length ? h('div.list', back.map(r => h('div.list-item', UI.recordLink(r.id)))) : h('p.muted', 'まだ参照されていません。'),
+          h('h3', { style: { marginTop: '16px' } }, '引用している分析・戦略'),
+          cited.length ? h('div.list', cited.map(c => h('div.list-item', h('a', { href: '#/' + c.key }, M.ROUTE_LABEL[c.key] || c.key), h('span.muted.small', c.where)))) : h('p.muted', 'まだ分析に引用されていません。'));
+      });
+      addTab('hist', '更新履歴', () => h('div',
+        h('p.small.muted', '作成: ' + U.dt(rec.createdAt) + '　最終更新: ' + U.dt(rec.updatedAt)),
+        (rec.history || []).length ? h('div.list', rec.history.map(hh => h('div.list-item', h('div.grow',
+          h('div.small', U.dt(hh.at) + '　変更: ' + hh.fields.map(k => def.fields.find(f => f.key === k)?.label || k).join('、')),
+          h('div.small.muted', Object.entries(hh.before).map(([k, v]) => (def.fields.find(f => f.key === k)?.label || k) + '（変更前）: ' + U.truncate(Array.isArray(v) ? v.length + '件' : (v ?? '空欄'), 60)).join(' / ')))))) : h('p.muted', '変更履歴はまだありません。')));
+    }
+    const save = (close = true) => {
+      const d = form.get();
+      const err = UI.validate(def.fields, d); if (err) { M.toast(err); return null; }
+      let r;
+      if (rec) r = S.update(rec.id, d); else r = S.create(type, d);
+      M.toast('保存しました');
+      opts.onSave && opts.onSave(r);
+      if (close) m.close();
+      return r;
+    };
+    const extra = (opts.extraActions || []).map(a => h('button.btn', { on: { click: () => { const r = save(false); if (r) { m.close(); a.run(r); } } } }, a.label));
+    const del = async () => {
+      const back = S.backlinks(rec.id), cited = UI.docsCiting(rec.id);
+      const warn = back.length || cited.length ? '\n\nこの情報は次から参照されています（削除すると紐付けが解除されます）：\n' + back.slice(0, 8).map(r => '・' + (M.ENTITIES[r.type]?.label || '') + '「' + S.titleOf(r) + '」').join('\n') + (cited.length ? '\n・分析/戦略シート：' + cited.map(c => M.ROUTE_LABEL[c.key] || c.key).join('、') : '') : '';
+      if (await M.confirm('「' + S.titleOf(rec) + '」を削除しますか？この操作は取り消せません。' + warn, '削除', true)) { S.remove(rec.id); m.close(); M.toast('削除しました'); }
+    };
+    const dup = () => { const d = U.clone(form.get()); d[def.titleField] = (d[def.titleField] || '') + '（コピー）'; delete d.attachments; m.close(); UI.recordDrawer(type, null, d); M.toast('複製しました。内容を確認して保存してください（添付ファイルは複製されません）'); };
+    const favBtn = rec ? h('button.btn' + (rec.fav ? '.primary' : ''), { title: 'お気に入り', 'aria-pressed': String(!!rec.fav), on: { click: () => { rec.fav = !rec.fav; S.save(); favBtn.classList.toggle('primary', rec.fav); favBtn.textContent = rec.fav ? '★ お気に入り' : '☆ お気に入り'; M._dirtyWhileModal = true; } } }, rec.fav ? '★ お気に入り' : '☆ お気に入り') : null;
+    const m = M.modal({
+      title: (rec ? '' : '新規 ') + def.label + (rec ? '：' + U.truncate(S.titleOf(rec), 30) : ''),
+      body: h('div', tabs, body),
+      foot: [
+        rec ? h('div.row', h('button.btn.danger', { on: { click: del } }, '削除'), h('button.btn', { on: { click: dup } }, '複製'), favBtn) : h('span'),
+        h('div.row', ...extra, h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => save() } }, '保存'))]
+    });
+    show('form');
+    return m;
+  };
+
+  // Evidence lineage: follow "links" fields upstream recursively (initiative → strategy → analysis → research)
+  UI.lineage = (rec, depth = 0, seen = new Set()) => {
+    seen.add(rec.id);
+    const def = M.ENTITIES[rec.type];
+    const kids = [];
+    def.fields.filter(f => f.type === 'links' && (rec.data[f.key] || []).length).forEach(f => {
+      rec.data[f.key].forEach(id => {
+        const r = S.get(id); if (!r) return;
+        kids.push(h('div', { style: { marginTop: '6px' } }, h('div.lv', f.label), h('div', UI.recordLink(id), seen.has(id) ? h('span.small.muted', '（上で表示済み）') : null),
+          !seen.has(id) && depth < 5 ? h('div.lineage', UI.lineage(r, depth + 1, seen)) : null));
+      });
+    });
+    if (rec.data.sourceDoc) {
+      const key = rec.data.sourceDoc;
+      const d = S.hasDoc(key) ? S.doc(key) : null;
+      const cites = d ? [...new Set((JSON.stringify(Object.assign({}, d, { _versions: undefined })).match(/"[a-z-]{2,3}_[a-z0-9]+"/g) || []).map(s => s.replace(/"/g, '')))].filter(id => S.get(id) && !seen.has(id)) : [];
+      kids.push(h('div', { style: { marginTop: '6px' } }, h('div.lv', '元になった分析'), h('a', { href: '#/' + key }, M.ROUTE_LABEL[key] || key),
+        cites.length ? h('div.lineage', h('div.lv', 'その分析が引用しているリサーチ'), cites.map(id => h('div', UI.recordLink(id)))) : null));
+    }
+    if (!kids.length) return depth === 0 ? h('p.muted.small', '紐付けられた根拠がありません。「関連戦略」「根拠リサーチ」などを紐付けると、ここから根拠をさかのぼれます。') : h('span');
+    return h('div', kids);
+  };
+
+  // find docs that cite a record id
+  UI.docsCiting = (id) => {
+    const docs = (S.state().docs[S.currentBizId()]) || {};
+    const out = [];
+    for (const [key, d] of Object.entries(docs)) {
+      const json = JSON.stringify(Object.assign({}, d, { _versions: undefined }));
+      if (json.includes('"' + id + '"')) out.push({ key, where: '' });
+    }
+    return out;
+  };
+
+  // ---------- Generic analysis item list (for frameworks) ----------
+  // items: [{id,text,kind,cites:[],score}] ; renders editable list with kind + citations
+  UI.itemList = (items, onChange, opts = {}) => {
+    const wrap = h('div');
+    const draw = () => {
+      wrap.innerHTML = '';
+      items.forEach((it, i) => {
+        const ta = h('textarea', { value: it.text || '', rows: 2, placeholder: opts.placeholder || '内容を入力' });
+        ta.addEventListener('input', () => { it.text = ta.value; onChange(); });
+        const kind = h('select', { style: { width: '74px', fontSize: '12px', padding: '3px' } }, Object.entries(UI.KIND).map(([k, [l]]) => h('option', { value: k, selected: (it.kind || 'fact') === k }, l)));
+        kind.addEventListener('change', () => { it.kind = kind.value; onChange(); });
+        const extra = [];
+        if (opts.score) {
+          const sc = h('select', { style: { width: '74px', fontSize: '12px', padding: '3px' }, title: opts.score }, h('option', { value: '' }, opts.score), [1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: U.num(it.score) === n }, opts.score + n)));
+          sc.addEventListener('change', () => { it.score = sc.value ? Number(sc.value) : null; onChange(); });
+          extra.push(sc);
+        }
+        const cites = h('div.cite', (it.cites || []).map(cid => h('span', UI.recordLink(cid), ' ')));
+        wrap.appendChild(h('div.item-row',
+          h('div.grow', ta, cites),
+          h('div.col', { style: { gap: '4px' } }, kind, ...extra,
+            h('button.btn.sm', { type: 'button', title: 'リサーチを引用', on: { click: async () => { const r = await UI.pickRecords(opts.citeTypes || M.RESEARCH_TYPES, it.cites || [], '根拠となるリサーチを引用'); if (r) { it.cites = r; onChange(); draw(); } } } }, '📎引用'),
+            h('button.btn.sm.ghost', { type: 'button', title: '削除', on: { click: () => { items.splice(i, 1); onChange(); draw(); } } }, '削除'))));
+      });
+      wrap.appendChild(h('button.btn.sm', { type: 'button', on: { click: () => { items.push({ id: U.uid('it_'), text: '', kind: opts.defaultKind || 'fact', cites: [] }); onChange(); draw(); } } }, '＋ 項目を追加'));
+    };
+    draw(); return wrap;
+  };
+
+  // labelled textarea bound to object key
+  UI.boundText = (obj, key, label, onChange, opts = {}) => {
+    const ta = h(opts.single ? 'input' : 'textarea', { type: 'text', value: obj[key] || '', rows: opts.rows || 3, placeholder: opts.placeholder || '' });
+    ta.addEventListener('input', () => { obj[key] = ta.value; onChange(); });
+    const kind = opts.kind ? UI.KIND[opts.kind] : null;
+    if (!opts.placeholder && M.EXAMPLES[key]) ta.placeholder = M.EXAMPLES[key];
+    return h('div.field', label ? h('label.fl', label, kind ? h('span.badge.' + kind[1], { style: { marginLeft: '6px' } }, kind[0]) : null, UI.termTip(label)) : null, ta, opts.help ? h('div.help', opts.help) : null);
+  };
+
+  // common footer for analysis pages
+  UI.analysisFooter = (doc, onChange, docKey, originLabel) => h('div.card', { style: { marginTop: '14px' } },
+    h('h2', '分析のまとめ'),
+    h('div.form-grid',
+      UI.boundText(doc, 'result', '分析結果', onChange, { kind: 'interp' }),
+      UI.boundText(doc, 'issues', '発見した課題', onChange),
+      UI.boundText(doc, 'implications', '戦略への示唆', onChange, { kind: 'interp' }),
+      UI.boundText(doc, 'moreResearch', '追加調査項目', onChange, { help: '不足している事実・確認すべきこと' })),
+    h('div.row',
+      h('button.btn.primary', { on: { click: () => UI.recordDrawer('strategyCandidate', null, { origin: originLabel, sourceDoc: docKey, detail: doc.implications || '', rationale: (doc.result || '') + '', status: '検討中' }) } }, '＋ この分析から戦略候補を作成'),
+      h('button.btn', { on: { click: async () => { const note = await M.prompt('版を保存', '変更メモ（任意）'); if (note !== null) { S.snapshotDoc(docKey, note); M.toast('版を保存しました'); M.render(); } } } }, '版を保存（更新履歴）')),
+    UI.versionList(docKey));
+
+  UI.versionList = (docKey) => {
+    const d = S.doc(docKey); const v = d._versions || [];
+    if (!v.length) return h('p.small.muted', { style: { marginTop: '10px' } }, '保存された版はまだありません。重要な変更時に「版を保存」すると更新履歴に残ります。');
+    return h('details', { style: { marginTop: '10px' } }, h('summary.small', '更新履歴（' + v.length + '版）'),
+      h('div.list', v.map((ver, i) => h('div.list-item', h('div.grow', h('div.small', U.dt(ver.at) + (ver.note ? '　' + ver.note : ''))),
+        h('button.btn.sm', { on: { click: () => UI.showVersion(docKey, ver) } }, '内容を見る'),
+        h('button.btn.sm', { on: { click: async () => { if (await M.confirm('この版の内容に戻しますか？（現在の内容は自動で版として保存されます）')) { S.snapshotDoc(docKey, '復元前の自動保存'); const cur = S.doc(docKey); const restored = Object.assign(U.clone(ver.data), { _versions: cur._versions }); S.saveDoc(docKey, restored); M.render(); } } } }, 'この版に戻す')))));
+  };
+  UI.showVersion = (docKey, ver) => {
+    M.modal({ kind: 'dialog', title: U.dt(ver.at) + ' の版', body: h('pre', { style: { whiteSpace: 'pre-wrap', fontSize: '12px' } }, UI.docToText(ver.data)) });
+  };
+  // plain-text rendering of an analysis/strategy sheet (used for viewing saved versions)
+  UI.docToText = (d) => {
+    const walk = (o, depth = 0) => {
+      if (o == null) return '';
+      if (Array.isArray(o)) return o.map(x => walk(x, depth)).filter(Boolean).join('\n');
+      if (typeof o === 'object') {
+        if ('text' in o) { const k = o.kind ? '[' + (UI.KIND[o.kind]?.[0] || '') + ']' : ''; const c = (o.cites || []).length ? '（引用: ' + o.cites.map(id => S.titleOf(S.get(id))).join('、') + '）' : ''; return o.text ? '  '.repeat(depth) + '- ' + k + o.text + (o.score ? ' 評価' + o.score : '') + c : ''; }
+        return Object.entries(o).filter(([k]) => !k.startsWith('_')).map(([k, v]) => { const t = walk(v, depth + 1); return t ? '  '.repeat(depth) + k + ':\n' + t : ''; }).filter(Boolean).join('\n');
+      }
+      return '  '.repeat(depth) + String(o);
+    };
+    return walk(d);
+  };
+
+  UI.csvButtons = (type, rows) => {
+    const def = M.ENTITIES[type];
+    const exportCsv = () => {
+      const cols = def.fields.filter(f => !['files', 'ice', 'ab'].includes(f.type));
+      const data = [['id', ...cols.map(c => c.label), '作成日', '更新日'], ...rows.map(r => [r.id, ...cols.map(c => { const v = r.data[c.key]; return c.type === 'links' ? (v || []).map(id => S.titleOf(S.get(id))).join('|') : v; }), r.createdAt, r.updatedAt])];
+      U.download(def.label + '_' + U.today() + '.csv', '﻿' + U.toCSV(data), 'text/csv');
+    };
+    const importCsv = async () => {
+      const file = await U.pickFile('.csv,text/csv'); if (!file) return;
+      const rows2 = U.parseCSV(await U.readText(file)); if (rows2.length < 2) return M.toast('データ行がありません');
+      const head = rows2[0].map(s => s.trim());
+      const map = head.map(hd => def.fields.find(f => f.label === hd || f.key === hd));
+      if (!map.some(Boolean)) return M.toast('列名が一致しません。エクスポートしたCSVの見出しを使ってください。');
+      let count = 0;
+      rows2.slice(1).forEach(row => {
+        const d = {};
+        row.forEach((v, i) => { const fd = map[i]; if (!fd || v === '') return; if (fd.type === 'number') d[fd.key] = U.num(v); else if (fd.type === 'tags' || fd.type === 'multiselect') d[fd.key] = v.split('|').filter(Boolean); else if (['links', 'files', 'ice', 'ab'].includes(fd.type)) return; else d[fd.key] = v; });
+        if (Object.keys(d).length) { S.create(type, d, { silent: true }); count++; }
+      });
+      S.log(def.label + 'をCSVから' + count + '件インポート', '#/' + def.route);
+      M.toast(count + '件インポートしました'); M.render();
+    };
+    return [h('button.btn', { on: { click: importCsv } }, 'CSVインポート'), h('button.btn', { on: { click: exportCsv } }, 'CSVエクスポート')];
+  };
+})(window.MOS);

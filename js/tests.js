@@ -1,0 +1,105 @@
+/* Marketing OS — automated unit + integration tests (open tests.html). Uses the separate "marketing-os-test" database. */
+'use strict';
+(async function (M) {
+  const { U, Store: S, Calc: C } = M;
+  const results = [];
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const near = (a, b, eps = 1e-6) => a != null && b != null && Math.abs(a - b) < eps;
+  const t = async (group, name, fn) => {
+    try { const r = await fn(); results.push({ group, name, ok: r !== false, detail: typeof r === 'string' ? r : '' }); }
+    catch (e) { results.push({ group, name, ok: false, detail: e.message }); }
+  };
+  const assert = (cond, msg) => { if (!cond) throw new Error(msg || 'assertion failed'); };
+
+  while (!S.ready) await sleep(50);
+  await S.resetAll();
+
+  // ---------- Unit: formulas (§12) ----------
+  const row = { revenue: 1000000, cogs: 600000, orders: 200, impressions: 100000, clicks: 2000, adCost: 200000, leads: 100, meetings: 50, deals: 20, newCustomers: 20, otherCost: 40000, adRevenue: 500000, fixedCost: 100000, repeatCustomers: 30, activeCustomers: 120, churned: 6 };
+  const agg = C.aggregate([{ data: row }]);
+  await t('計算式', '売上＝販売件数×平均販売単価（平均単価の逆算）', () => near(C.metric('aov', agg), 5000));
+  await t('計算式', '粗利益＝売上−売上原価', () => near(C.metric('grossProfit', agg), 400000));
+  await t('計算式', '粗利率＝粗利益÷売上×100', () => near(C.metric('grossMargin', agg), 40));
+  await t('計算式', 'CTR＝クリック÷表示×100', () => near(C.metric('ctr', agg), 2));
+  await t('計算式', 'CPC＝広告費÷クリック', () => near(C.metric('cpc', agg), 100));
+  await t('計算式', 'CPM＝広告費÷表示×1000', () => near(C.metric('cpm', agg), 2000));
+  await t('計算式', 'CVR＝成果÷対象行動×100（成果=問い合わせ）', () => near(C.metric('cvr', agg), 5));
+  await t('計算式', 'CPA＝広告費÷成果数', () => near(C.metric('cpa', agg), 2000));
+  await t('計算式', 'CAC＝獲得費用÷新規顧客', () => near(C.metric('cac', agg), 12000));
+  await t('計算式', 'ROAS＝広告経由売上÷広告費×100', () => near(C.metric('roas', agg), 250));
+  await t('計算式', '成約率＝成約÷商談×100', () => near(C.metric('closeRate', agg), 40));
+  await t('計算式', '営業利益＝粗利−固定費−広告費−その他獲得費用', () => near(C.metric('opProfit', agg), 400000 - 100000 - 200000 - 40000));
+  await t('計算式', 'ROI（粗利ベース）', () => near(C.metric('roi', agg), (400000 - 240000) / 240000 * 100));
+  await t('計算式', 'リピート率・解約率', () => near(C.metric('repeatRate', agg), 25) && near(C.metric('churnRate', agg), 5));
+  await t('計算式', '達成率＝実績÷目標×100（低いほど良い指標は目標÷実績）', () => near(C.achievement(80, 100), 80) && near(C.achievement(50, 40, true), 80));
+
+  // ---------- Unit: missing / zero / negative ----------
+  await t('異常値', 'ゼロ除算は null（算出しない）', () => C.div(5, 0) === null && C.metric('ctr', C.aggregate([{ data: { clicks: 5, impressions: 0 } }])) === null);
+  await t('異常値', '未入力を0として扱わない', () => C.metric('cvr', C.aggregate([{ data: { clicks: 100 } }])) === null && C.aggregate([{ data: {} }]).revenue === null);
+  await t('異常値', '達成率：実績未入力は null', () => C.achievement(null, 100) === null && C.achievement('', 100) === null);
+  await t('異常値', '比率は分子・分母が揃った行のみで計算（紹介経由の問い合わせをCVRに混ぜない）', () => near(C.metric('cvr', C.aggregate([{ data: { clicks: 1000, leads: 50 } }, { data: { leads: 30 } }])), 5));
+  await t('異常値', '負数・100%超の警告', () => C.sanity('ctr', 120) && C.sanity('aov', -1) && C.sanity('ctr', 5) === null);
+  await t('異常値', '数値の解釈（カンマ・円・全角記号）', () => U.num('1,200円') === 1200 && U.num('abc') === null && U.num('') === null);
+
+  // ---------- Unit: simulator (§12) ----------
+  await t('シミュレーター', '逆算：必要成約・問い合わせ・クリック・広告費', () => {
+    const r = C.simulate({ salesTarget: 1000000, aov: 10000, grossMarginPct: 50, fixedCost: 200000, closeRate: 20, leadRate: 5, cpc: 100, adShare: 100 });
+    assert(near(r.deals, 100) && near(r.leads, 500) && near(r.clicks, 10000) && near(r.adCost, 1000000), JSON.stringify(r));
+    assert(near(r.opProfit, 500000 - 200000 - 1000000), 'opProfit');
+  });
+  await t('シミュレーター', '広告費はCPCとCPMで二重計上しない', () => { const r = C.simulate({ salesTarget: 1000000, aov: 10000, closeRate: 20, leadRate: 5, ctr: 1, cpc: 100, cpm: 500, adShare: 100 }); return r.adCostBasis === 'CPC基準' && near(r.adCost, 1000000) && near(r.adCostByCpm, 500000); });
+  await t('シミュレーター', '広告経由と他チャネルを区別', () => { const r = C.simulate({ salesTarget: 1000000, aov: 10000, closeRate: 20, leadRate: 5, cpc: 100, adShare: 60 }); return near(r.adLeads, 300) && near(r.otherLeads, 200) && near(r.clicks, 6000); });
+  await t('シミュレーター', '利益目標から必要売上を逆算', () => { const r = C.simulate({ profitTarget: 100000, aov: 10000, grossMarginPct: 50, fixedCost: 200000, closeRate: 20, leadRate: 5, cpc: 10, adShare: 100 }); return near(r.revenueForProfit, 300000 / (0.5 - 0.1)); });
+  await t('シミュレーター', '入力不足時は計算せず案内', () => !!C.simulate({ aov: 1000 }).missing);
+
+  // ---------- Unit: others ----------
+  await t('その他', 'ABテスト有意差（z検定）', () => { const r = C.abTest(1000, 50, 1000, 70); return near(r.p, 0.0597, 0.001) && !r.significant; });
+  await t('その他', '必要サンプル数（5%→+20%、α=.05, 検出力.8）', () => { const n = C.sampleSize(5, 20); return n > 8000 && n < 8300; });
+  await t('その他', 'ICE＝3項目の平均（未評価はnull）', () => near(C.ice({ i: 8, c: 6, e: 10 }), 8) && C.ice({ i: 8 }) === null);
+  await t('その他', 'VRIO判定', () => C.vrio({ v: 'yes', r: 'yes', i: 'yes', o: 'yes' }).label === '持続的な競争優位' && C.vrio({ v: 'no' }).label === '競争劣位');
+  await t('その他', '粗利率（事業管理）', () => near(C.bizMargin({ price: 5000, cost: 3000, varCost: 500 }).pct, 30));
+  await t('その他', 'CSVの引用符・カンマ・改行', () => { const p = U.parseCSV(U.toCSV([['a,b', 'x"y', '1\n2']])); return p[0][0] === 'a,b' && p[0][1] === 'x"y' && p[0][2] === '1\n2'; });
+
+  // ---------- Integration (§25) ----------
+  let A, B, res, kpi, init, cand, iss, hyp, exp;
+  await t('統合', '複数の事業を作成・切り替えできる', () => { A = S.createBiz({ name: 'テスト事業A' }); B = S.createBiz({ name: 'テスト事業B' }); S.setCurrentBiz(A.id); return S.currentBiz().id === A.id && S.businesses().length === 2; });
+  await t('統合', 'リサーチを登録・編集・検索できる', () => {
+    res = S.create('r-customer', { title: '顧客インタビュー1', facts: '献立を考えるのが面倒' });
+    S.update(res.id, { interpretation: '時間より思考負担' });
+    const hit = S.list('r-customer').filter(r => JSON.stringify(r.data).includes('献立'));
+    return hit.length === 1 && S.get(res.id).data.interpretation === '時間より思考負担' && S.get(res.id).history.length === 1;
+  });
+  await t('統合', 'リサーチ情報を分析画面で引用できる', () => { const d = S.doc('swot', { S: {}, W: {}, O: {}, T: {} }); d.O.items = [{ id: 'x1', text: '献立負担のニーズ', kind: 'fact', cites: [res.id] }]; S.saveDoc('swot', d); return M.UI.docsCiting(res.id).some(c => c.key === 'swot'); });
+  await t('統合', '分析から戦略を作成できる（根拠をたどれる）', () => { cand = S.create('strategyCandidate', { title: '献立不要の訴求', origin: 'SWOT分析', sourceDoc: 'swot', status: '採用' }); return M.UI.lineage(cand).textContent.includes('顧客インタビュー1'); });
+  await t('統合', '戦略から施策を作成できる', () => { init = S.create('initiative', { title: '献立不要LP', relStrategy: [cand.id], status: '実行中' }); return S.backlinks(cand.id).some(r => r.id === init.id) && M.UI.lineage(init).textContent.includes('顧客インタビュー1'); });
+  await t('統合', '施策にKPIを紐付けられる', () => { kpi = S.create('kpi', { title: 'CVR', metricKey: 'cvr', target: 5, unit: '%' }); S.update(init.id, { kpis: [kpi.id] }); return S.get(init.id).data.kpis[0] === kpi.id; });
+  await t('統合', '実績を登録しKPIを自動計算できる', () => { S.create('actual', { period: '2026-10', channel: '広告', clicks: 1000, leads: 40 }); S.create('actual', { period: '2026-10', channel: '紹介', leads: 10 }); const a = C.aggregate(S.list('actual')); return near(C.metric('cvr', a), 4) && near(C.achievement(C.metric('cvr', a), 5), 80); });
+  await t('統合', '実績をグラフで確認できる', () => { const el = M.Charts.line(['2026-10'], [{ name: 'CVR', values: [4] }]); return !!el.querySelector('svg circle'); });
+  await t('統合', '課題から仮説を作成できる', () => { iss = S.create('issue', { title: 'CVRが目標未達', status: '未対応' }); hyp = S.create('hypothesis', { title: 'LPに価格がない', issue: [iss.id], status: '未検証' }); return S.backlinks(iss.id).some(r => r.id === hyp.id); });
+  await t('統合', '仮説検証結果をナレッジに保存できる', () => { exp = S.create('experiment', { title: 'LP価格表示AB', hypothesis: [hyp.id], decision: '継続', learning: '価格表示でCVR改善' }); const k = S.create('knowledge', { title: '価格表示の学び', category: '成功事例', relInitiatives: [exp.id] }); return S.backlinks(exp.id).some(r => r.id === k.id); });
+  await t('統合', '削除時に参照が解除される', () => { const tmp = S.create('r-market', { title: '一時' }); S.update(init.id, { relResearch: [tmp.id] }); S.remove(tmp.id); return !(S.get(init.id).data.relResearch || []).includes(tmp.id); });
+  await t('統合', '事業間でデータが混在しない', () => { S.setCurrentBiz(B.id); const ok = S.list('r-customer').length === 0 && !S.listAll().some(r => JSON.stringify(r.data).includes('顧客インタビュー1')) && !S.hasDoc('swot'); S.setCurrentBiz(A.id); return ok && S.list('r-customer').length === 1; });
+  await t('統合', '再読み込み後もデータが保持される（IndexedDBから再ロード）', async () => { const n = S.state().records.length; await S.flush(); await S.load(); return S.state().records.length === n && S.get(res.id)?.data.facts === '献立を考えるのが面倒'; });
+  await t('統合', 'バックアップ→全削除→復元で元に戻る', async () => { const n = S.state().records.length; const json = await S.exportJSON(true); await S.resetAll(); const mid = S.state().records.length; await S.importJSON(json); return mid === 0 && S.state().records.length === n && !json.includes('sk-ant'); });
+  await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
+  await t('統合', '全ページが描画エラーなく表示される', async () => {
+    const bad = [];
+    for (const r of Object.keys(M.ROUTE_LABEL)) { location.hash = '#/' + r; await sleep(60); const tx = document.getElementById('main').innerText; if (tx.includes('表示中にエラー') || /\bundefined\b|NaN/.test(tx)) bad.push(r); }
+    location.hash = '#/home';
+    return bad.length ? (() => { throw new Error('エラーのページ: ' + bad.join(', ')); })() : true;
+  });
+  await t('統合', '次のアクション提案に理由とリンクがある', () => { const s = M.suggestions(); return s.length > 0 && s.every(x => x.why && x.link); });
+
+  await S.resetAll();
+
+  // ---------- Report ----------
+  const rep = document.getElementById('test-report');
+  const pass = results.filter(r => r.ok).length;
+  rep.innerHTML = '';
+  const h = M.h;
+  rep.append(h('h1', 'Marketing OS 自動テスト'), h('p', h('b', { class: pass === results.length ? 'pass' : 'fail' }, pass + ' / ' + results.length + ' 件 成功'), '　（実行 ' + U.dt(U.now()) + '・テスト専用DB・終了後にテストデータを削除済み）'),
+    h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', '分類'), h('th', 'テスト'), h('th', '結果'), h('th', '詳細'))),
+      h('tbody', results.map(r => h('tr', h('td', r.group), h('td', r.name), h('td', { class: r.ok ? 'pass' : 'fail' }, r.ok ? '✓ 成功' : '✗ 失敗'), h('td.small', r.detail)))))),
+    h('p.small.muted', 'スマートフォン表示は手動で確認してください（ブラウザの開発者ツールで幅375pxなど）。'));
+  window.__TEST_RESULTS__ = { pass, total: results.length, results };
+})(window.MOS);

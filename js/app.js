@@ -1,0 +1,174 @@
+/* Marketing OS — app shell: sidebar, topbar, render loop, boot */
+'use strict';
+(function (M) {
+  const { h, U, Store: S, UI } = M;
+
+  M.applyTheme = () => {
+    const t = S.settings().theme || 'light';
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    document.body.classList.toggle('nav-collapsed', !!S.settings().navCollapsed);
+  };
+
+  const ROUTE_TYPE = { persona: 'persona', product: 'product', channel: 'channel', appeal: 'appeal', content: 'content', kpi: 'kpi', initiatives: 'initiative', tasks: 'task', budget: 'budget', issues: 'issue', hypotheses: 'hypothesis', experiments: 'experiment', improvements: 'improvement', knowledge: 'knowledge', ideas: 'idea' };
+  M.RESEARCH_TYPES.forEach(t => { ROUTE_TYPE[t] = t; });
+  const countFor = (route) => { if (!ROUTE_TYPE[route] || !S.currentBizId()) return null; return S.list(ROUTE_TYPE[route]).length || null; };
+
+  // Sidebar: numbered steps in marketing order. Accordion = only one group open at a time (less to scan).
+  M._navOpen = undefined;
+  function renderSidebar() {
+    const el = document.getElementById('sidebar');
+    const cur = M.parseHash().name;
+    const accordion = S.settings().navAccordion !== false;
+    const curGroup = (M.NAV.find(g => g.items.some(([r]) => r === cur)) || {}).group;
+    if (M._navRoute !== cur) { M._navRoute = cur; if (curGroup) M._navOpen = curGroup; }
+    const closed = S.settings().navClosed || {};
+    const isOpen = (g) => accordion ? M._navOpen === g.group : !closed[g.group];
+    el.innerHTML = '';
+    el.appendChild(h('div.brand', h('div.logo', 'M'), h('div', 'Marketing OS', h('small', '感覚ではなく仕組みで回す'))));
+    const favs = S.currentBizId() ? S.listAll().filter(r => r.fav) : [];
+    if (favs.length) el.appendChild(h('div.nav-group', h('div.nav-group-head', h('span', '★ お気に入り')), h('div.nav-items', favs.slice(0, 8).map(r => h('a.nav-item', { href: 'javascript:void 0', on: { click: () => UI.openRecord(r.id) } }, h('span', U.truncate(S.titleOf(r), 18)))))));
+    const st = S.currentBiz() && M.phaseStatus ? M.phaseStatus().st : [];
+    const GROUP_PHASES = { WORKSPACE: [0], RESEARCH: [1], ANALYSIS: [2], STRATEGY: [3], DESIGN: [4], OPERATION: [5, 6, 7], IMPROVEMENT: [8, 9, 10], KNOWLEDGE: [11] };
+    M.NAV.forEach(g => {
+      const open = isOpen(g);
+      const done = GROUP_PHASES[g.group] && st.length && GROUP_PHASES[g.group].every(i => st[i]);
+      const grp = h('div.nav-group' + (open ? '' : '.closed') + (g.group === curGroup ? '.current' : ''));
+      const ph = GROUP_PHASES[g.group];
+      grp.appendChild(h('button.nav-group-head', { 'aria-expanded': String(open), title: g.group + (ph ? '（進め方の STEP ' + (ph[0] + 1) + (ph.length > 1 ? '〜' + (ph[ph.length - 1] + 1) : '') + '）' : ''), on: { click: () => {
+        if (accordion) { M._navOpen = open ? null : g.group; renderSidebar(); }
+        else { closed[g.group] = !closed[g.group]; S.setSetting('navClosed', closed); grp.classList.toggle('closed'); }
+      } } },
+        h('span.ng-title', g.step ? h('span.ng-step', g.step) : h('span.ng-icon', g.icon || ''), h('span', g.jp || g.group), h('span.ng-en', g.group)),
+        h('span.row', { style: { gap: '4px' } }, done ? h('span.ng-done', { title: 'この工程は完了の目安を満たしています' }, '✓') : null, open ? null : h('span.ng-count', g.items.length), h('span.chev', '▾'))));
+      grp.appendChild(h('div.nav-items', g.items.map(([r, l]) => { const c = countFor(r); return h('a.nav-item' + (cur === r ? '.active' : ''), { href: '#/' + r, 'aria-current': cur === r ? 'page' : null, on: { click: () => el.classList.remove('open') } }, h('span', l), c ? h('span.cnt', c) : null); })));
+      el.appendChild(grp);
+    });
+    el.appendChild(h('div.nav-foot', h('button.btn.sm.ghost', { on: { click: () => { S.setSetting('navAccordion', !accordion); M._navOpen = curGroup; renderSidebar(); } } }, accordion ? 'すべてのメニューを開く' : '選択中の工程だけ開く')));
+  }
+
+  // "where am I in the marketing flow" bar (top) and next-step navigation (bottom)
+  function flowBar(name, where) {
+    const i = M.FLOW_OF[name]; if (i == null || !S.currentBiz()) return null;
+    const s = M.FLOW[i], prev = M.FLOW[i - 1], next = M.FLOW[i + 1];
+    if (where === 'top') return h('a.flow-crumb', { href: '#/flow', title: 'マーケティングの進め方を見る' }, h('span.fc-step', 'STEP ' + s.n + ' / 12'), s.icon + ' ' + s.title);
+    return h('div.flow-next.no-print',
+      prev ? h('a.btn', { href: '#/' + prev.pages[0] }, '← STEP ' + prev.n + ' ' + prev.title) : h('span'),
+      h('a.small', { href: '#/flow' }, '進め方の全体を見る'),
+      next ? h('a.btn.primary', { href: '#/' + next.pages[0] }, '次は STEP ' + next.n + '：' + next.title + ' →') : h('a.btn.primary', { href: '#/' + M.FLOW[0].pages[0] }, '最初に戻って次のサイクルへ →'));
+  }
+
+  // notifications = high-priority suggestions (bad/warn) for the current business
+  M.notifications = () => S.currentBiz() ? M.suggestions().filter(s => s.level !== 'info') : [];
+
+  function renderTopbar() {
+    const el = document.getElementById('topbar');
+    el.innerHTML = '';
+    const bizs = S.businesses();
+    const sel = h('select', { style: { width: 'auto', maxWidth: '260px' }, 'aria-label': '事業切り替え' },
+      bizs.length ? bizs.map(b => h('option', { value: b.id, selected: b.id === S.currentBizId() }, (b.data.isSample ? '🧪 ' : '') + (b.data.name || '名称未設定'))) : h('option', { value: '' }, '事業が未登録'),
+      h('option', { value: '__new' }, '＋ 新しい事業を追加…'));
+    sel.addEventListener('change', async () => {
+      if (sel.value === '__new') { const n = await M.prompt('新しい事業', '事業名'); if (n) S.createBiz({ name: n }); M.render(); return; }
+      S.setCurrentBiz(sel.value); M.toast('「' + S.currentBiz().data.name + '」に切り替えました');
+    });
+    const search = h('input', { type: 'search', placeholder: '全体検索（Ctrl+K）', style: { maxWidth: '240px' }, id: 'global-search', 'aria-label': '全体検索' });
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && search.value.trim()) globalSearch(search.value.trim()); });
+    const status = h('span.small.muted', { id: 'save-status', role: 'status' });
+    const mode = S.currentBiz()?.data.mode;
+    const notes = M.notifications();
+    const bell = h('button.btn.ghost.icon-btn', { title: '通知', 'aria-label': '通知 ' + notes.length + '件', on: { click: () => showNotifications(notes) } }, '🔔', notes.length ? h('span.dot', notes.length) : null);
+    const user = S.settings().userName || '';
+    const prof = h('button.btn.ghost.icon-btn', { title: 'プロフィール', on: { click: async () => { const n = await M.prompt('プロフィール', '表示名（このPC内のみ）', user); if (n !== null) { S.setSetting('userName', n); M.render(); } } } }, h('span.avatar', (user || 'U').slice(0, 1)));
+    el.append(...[
+      h('button.btn.ghost.icon-btn.menu-btn', { 'aria-label': 'メニュー', on: { click: () => document.getElementById('sidebar').classList.toggle('open') } }, '☰'),
+      h('button.btn.ghost.icon-btn.collapse-btn', { title: 'サイドバーの開閉', 'aria-label': 'サイドバーの開閉', on: { click: () => { S.setSetting('navCollapsed', !S.settings().navCollapsed); M.applyTheme(); } } }, '⇤'),
+      sel, mode ? UI.badge(mode === 'operate' ? '運用改善モード' : '戦略構築モード', 'info') : null,
+      h('span.spacer'), search, status,
+      h('button.btn.sm', { title: '用語をすぐに調べる', on: { click: () => glossaryQuick() } }, '📖 用語'),
+      bell, prof].filter(Boolean));
+    updateSaveStatus();
+  }
+  function showNotifications(notes) {
+    M.modal({ kind: 'dialog', title: '通知（' + notes.length + '件）', body: notes.length ? h('div', notes.map(s => h('div.sugg' + (s.level === 'bad' ? '.bad' : ''), h('b', s.text), h('div.why', s.why), h('a.small', { href: s.link, on: { click: () => document.querySelector('.modal-back')?.remove() } }, s.linkLabel + ' →')))) : h('p.muted', '対応が必要な通知はありません。') });
+  }
+  function glossaryQuick() {
+    const q = h('input', { type: 'search', placeholder: '例：CVR、インサイト、LTV' });
+    const out = h('div', { style: { marginTop: '8px' } });
+    const draw = () => { const kw = q.value.trim().toLowerCase(); const all = [...M.GLOSSARY, ...S.list('term').map(r => [r.data.title, r.data.body])]; const hits = all.filter(([t, d]) => !kw || (t + d).toLowerCase().includes(kw)); out.innerHTML = ''; out.append(...hits.slice(0, 30).map(([t, d]) => h('p.small', h('b', t), '：' + d))); if (!hits.length) out.append(h('p.muted', '見つかりません')); };
+    q.addEventListener('input', draw); draw();
+    M.modal({ kind: 'dialog', title: '用語集', body: h('div', q, out) }); setTimeout(() => q.focus(), 30);
+  }
+  function updateSaveStatus() {
+    const el = document.getElementById('save-status'); if (!el) return;
+    const s = S.saveStatus();
+    el.textContent = s === 'saving' || s === 'pending' ? '保存中…' : s === 'error' ? '⚠ 保存エラー' : '✓ 保存済み';
+    el.style.color = s === 'error' ? 'var(--bad)' : '';
+  }
+
+  function globalSearch(q) {
+    const kw = q.toLowerCase();
+    const hits = S.listAll().filter(r => r.type !== 'actual' && JSON.stringify(r.data).toLowerCase().includes(kw));
+    const pages = Object.entries(M.ROUTE_LABEL).filter(([, l]) => l.toLowerCase().includes(kw));
+    const terms = M.GLOSSARY.filter(([t, d]) => (t + d).toLowerCase().includes(kw));
+    const close = () => document.querySelector('.modal-back')?.remove();
+    M.modal({ kind: 'dialog', title: '「' + q + '」の検索結果', body: h('div',
+      pages.length ? h('div', h('h3', 'ページ'), pages.map(([r, l]) => h('div', h('a', { href: '#/' + r, on: { click: close } }, l)))) : null,
+      h('h3', { style: { marginTop: '10px' } }, '登録データ（' + hits.length + '件）'),
+      hits.length ? h('div.list', hits.slice(0, 60).map(r => h('div.list-item', UI.recordLink(r.id)))) : h('p.muted', '該当なし'),
+      terms.length ? h('div', h('h3', { style: { marginTop: '10px' } }, '用語集'), terms.map(([t, d]) => h('p.small', h('b', t), '：' + d))) : null) });
+  }
+
+  const NEEDS_BIZ = (name) => !['home', 'flow', 'settings', 'learn', 'glossary', 'integrations'].includes(name);
+  M.render = () => {
+    if (!S.ready) return;
+    const { name } = M.parseHash();
+    const main = document.getElementById('main');
+    const scroll = M._lastRoute === name ? window.scrollY : 0;
+    renderSidebar(); renderTopbar();
+    main.innerHTML = '';
+    let view;
+    try {
+      if (NEEDS_BIZ(name) && !S.currentBiz() && name !== 'business') view = h('div.card', UI.empty('先に事業を登録してください。', 'ホームで事業を作成', () => M.go('#/home')));
+      else if (M.routes[name]) view = M.routes[name]();
+      else view = h('div.card', UI.empty('ページが見つかりません。', 'ホームへ', () => M.go('#/home')));
+    } catch (e) {
+      console.error(e);
+      view = h('div.card', h('h2', '表示中にエラーが発生しました'), h('pre.small', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || e)), h('p.small', 'データは保存されています。設定からバックアップを取得し、再読み込みしてください。'));
+    }
+    const top = flowBar(name, 'top'), bottom = flowBar(name, 'bottom');
+    if (top) main.appendChild(top);
+    main.appendChild(view);
+    if (bottom) main.appendChild(bottom);
+    document.title = (M.ROUTE_LABEL[name] ? M.ROUTE_LABEL[name] + ' | ' : '') + 'Marketing OS';
+    window.scrollTo(0, scroll);
+    M._lastRoute = name;
+  };
+
+  const softRender = U.debounce(() => { if (!document.querySelector('.modal-back')) M.render(); else renderSidebar(); }, 120);
+  M.on('data', softRender);
+  M.on('biz-changed', () => { M._lastRoute = null; M.render(); });
+  M.on('save-status', updateSaveStatus);
+  new MutationObserver(() => { if (!document.querySelector('.modal-back') && M._dirtyWhileModal) { M._dirtyWhileModal = false; M.render(); } }).observe(document.getElementById('modal-root'), { childList: true });
+  M.on('data', () => { if (document.querySelector('.modal-back')) M._dirtyWhileModal = true; });
+
+  window.addEventListener('hashchange', () => { document.querySelector('.modal-back')?.remove(); M.render(); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus(); }
+  });
+
+  (async function boot() {
+    const main = document.getElementById('main');
+    main.appendChild(h('div.empty', h('div.spinner'), '読み込み中…'));
+    await S.load();
+    if (S.settings().apiKey || S.settings().aiPanelOpen) { S.setSetting('apiKey', ''); S.setSetting('aiPanelOpen', false); } // AI features were removed
+    M.applyTheme();
+    // Installable app (PWA): offline cache + ask the browser to keep data (not auto-delete when space runs low)
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.MOS_DB_NAME) {
+      navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker', e));
+    }
+    if (navigator.storage?.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { M.storagePersisted = !!p; }).catch(() => { });
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); M.installPrompt = e; if (M.parseHash().name === 'settings') M.render(); });
+    M.render();
+  })();
+})(window.MOS);
