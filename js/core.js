@@ -194,15 +194,17 @@ window.MOS = window.MOS || {};
   S.currentBizId = () => state.currentBusinessId;
   S.currentBiz = () => state.businesses.find(b => b.id === state.currentBusinessId) || null;
   S.setCurrentBiz = (id) => { state.currentBusinessId = id; S.save(); M.emit('biz-changed'); };
+  // who made the change (signed-in Google account; used when a team shares the data)
+  const who = () => M.Auth?.current()?.email || undefined;
   S.createBiz = (data) => {
-    const b = { id: U.uid('biz_'), createdAt: U.now(), updatedAt: U.now(), data: Object.assign({ mode: 'build' }, data) };
+    const b = { id: U.uid('biz_'), createdAt: U.now(), updatedAt: U.now(), updatedBy: who(), data: Object.assign({ mode: 'build' }, data) };
     state.businesses.push(b); state.currentBusinessId = b.id;
     S.log('事業「' + (data.name || '名称未設定') + '」を作成しました', '#/business', b.id);
     S.save(); M.emit('biz-changed'); return b;
   };
   S.updateBiz = (id, data, opts = {}) => {
     const b = state.businesses.find(x => x.id === id); if (!b) return;
-    b.data = Object.assign({}, b.data, data); b.updatedAt = U.now(); S.save(); if (!opts.quiet) M.emit('data', { type: 'business' });
+    b.data = Object.assign({}, b.data, data); b.updatedAt = U.now(); b.updatedBy = who(); S.save(); if (!opts.quiet) M.emit('data', { type: 'business' });
   };
   S.removeBiz = (id) => {
     const at = U.now();
@@ -224,7 +226,7 @@ window.MOS = window.MOS || {};
   S.get = (id) => state.records.find(r => r.id === id) || null;
   S.create = (type, data = {}, opts = {}) => {
     const bizId = opts.bizId || state.currentBusinessId;
-    const r = { id: U.uid(type.slice(0, 3) + '_'), type, bizId, createdAt: U.now(), updatedAt: U.now(), data: Object.assign({}, data), history: [] };
+    const r = { id: U.uid(type.slice(0, 3) + '_'), type, bizId, createdAt: U.now(), updatedAt: U.now(), createdBy: who(), updatedBy: who(), data: Object.assign({}, data), history: [] };
     state.records.push(r);
     const def = M.ENTITIES && M.ENTITIES[type];
     if (!opts.silent) S.log((def ? def.label : type) + '「' + S.titleOf(r) + '」を登録', '#/' + (def?.route || type) + '?open=' + r.id);
@@ -236,10 +238,10 @@ window.MOS = window.MOS || {};
     if (!changed.length) return r;
     if (opts.track !== false) {
       r.history = r.history || [];
-      r.history.unshift({ at: U.now(), fields: changed, before: Object.fromEntries(changed.map(k => [k, r.data[k]])) });
+      r.history.unshift({ at: U.now(), by: who(), fields: changed, before: Object.fromEntries(changed.map(k => [k, r.data[k]])) });
       r.history = r.history.slice(0, 40);
     }
-    r.data = Object.assign({}, r.data, data); r.updatedAt = U.now();
+    r.data = Object.assign({}, r.data, data); r.updatedAt = U.now(); r.updatedBy = who();
     S.save(); if (!opts.quiet) M.emit('data', { type: r.type, id }); return r;
   };
   S.remove = (id) => {
@@ -276,7 +278,7 @@ window.MOS = window.MOS || {};
   S.saveDoc = (key, obj, opts = {}) => {
     const b = state.currentBusinessId; if (!b) return;
     state.docs[b] = state.docs[b] || {};
-    obj._updatedAt = U.now();
+    obj._updatedAt = U.now(); obj._updatedBy = who();
     state.docs[b][key] = obj;
     S.save(); if (!opts.quiet) M.emit('data', { type: 'doc:' + key });
   };

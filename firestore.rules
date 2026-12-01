@@ -1,0 +1,43 @@
+rules_version = '2';
+// Marketing OS — who may read / write the shared data (Cloud Firestore security rules)
+// orgs/{orgId}                    : the organization (name, createdBy)
+// orgs/{orgId}/members/{email}    : members (role: 'admin' | 'member'). Lower-case e-mail as the document id
+// orgs/{orgId}/items/{itemId}     : the shared data (businesses, records, analysis sheets, deletions)
+// orgs/{orgId}/files/{chunkId}    : attachments, split into chunks
+// users/{email}                   : which organization a person belongs to (written by the person or an admin)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email.lower(); }
+    function member(org) { return signedIn() && exists(/databases/$(database)/documents/orgs/$(org)/members/$(me())); }
+    function admin(org) { return member(org) && get(/databases/$(database)/documents/orgs/$(org)/members/$(me())).data.role == 'admin'; }
+
+    match /users/{email} {
+      allow read: if signedIn() && email == me();
+      allow create, update: if signedIn() && (email == me() || admin(request.resource.data.orgId));
+      allow delete: if signedIn() && (email == me() || admin(resource.data.orgId));
+    }
+
+    match /orgs/{org} {
+      allow read: if member(org);
+      allow create: if signedIn() && request.resource.data.createdBy == me();
+      allow update: if admin(org);
+      allow delete: if false;
+
+      match /members/{email} {
+        allow read: if member(org);
+        // the creator of the organization makes themself the first admin; afterwards only admins manage members
+        allow create: if admin(org) || (signedIn() && email == me() && request.resource.data.role == 'admin'
+                        && get(/databases/$(database)/documents/orgs/$(org)).data.createdBy == me()
+                        && !exists(/databases/$(database)/documents/orgs/$(org)/members/$(me())));
+        allow update, delete: if admin(org) && email != me();
+      }
+      match /items/{item} {
+        allow read, write: if member(org);
+      }
+      match /files/{chunk} {
+        allow read, write: if member(org);
+      }
+    }
+  }
+}

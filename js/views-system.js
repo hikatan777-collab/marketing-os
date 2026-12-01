@@ -45,7 +45,8 @@
           h('p.small', 'データの保護：', M.storagePersisted ? UI.badge('自動削除されない設定になっています', 'ok') : UI.badge('ブラウザの空き容量が少ないと削除される可能性があります', 'warn')),
           h('p.small.muted', M.Sync?.enabled() ? 'データはこの端末のブラウザに保存され、下の「PCとスマホの同期」でGoogleドライブを通じてもう一方の端末とそろえられます。' : 'データはこの端末のブラウザの中に保存されます。PCとスマホでデータをそろえるには、下の「PCとスマホの同期」を使います。'));
       })(),
-      M.Sync ? M.Sync.settingsCard() : null,
+      M.Cloud ? M.Cloud.settingsCard() : null,
+      M.Cloud?.enabled() ? null : (M.Sync ? M.Sync.settingsCard() : null), // the team database replaces the personal Drive sync
       M.GApps ? M.GApps.settingsCard() : null,
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'バックアップと復元'),
         h('p.small', 'データはこのブラウザ（' + (S.persistMode === 'indexeddb' ? 'IndexedDB' : 'localStorage') + '）に保存され、ページ更新やPC再起動後も保持されます。ブラウザのデータ削除・故障に備え、定期的にバックアップを保存してください。'),
@@ -53,7 +54,7 @@
         h('p.small', '最終バックアップ：', st.lastBackup ? U.dt(st.lastBackup) : h('b', { style: { color: 'var(--warn)' } }, 'まだありません'), '　', sizeBox),
         h('div.row', h('button.btn.primary', { on: { click: () => exp(true) } }, 'バックアップを保存（添付ファイル含む）'), h('button.btn', { on: { click: () => exp(false) } }, 'バックアップを保存（データのみ）'), h('button.btn', { on: { click: imp } }, 'バックアップから復元'))),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'データのリセット'), h('p.small', 'すべての事業・データ・添付ファイルを削除します（設定は残ります）。'),
-        h('button.btn.danger', { on: { click: async () => { if (await M.confirm('すべての事業とデータ（' + S.state().records.length + '件・添付ファイル含む）を完全に削除します。\nこの操作は取り消せません。先にバックアップを保存しましたか？' + (M.Sync?.enabled() ? '\n※ Googleドライブとの同期は解除されます（ドライブ側のデータは残ります）。' : ''), 'すべて削除', true)) { await S.resetAll(); M.toast('すべてのデータを削除しました'); M.go('#/home'); } } } }, 'すべてのデータを削除')),
+        h('button.btn.danger', { on: { click: async () => { if (await M.confirm('すべての事業とデータ（' + S.state().records.length + '件・添付ファイル含む）を完全に削除します。\nこの操作は取り消せません。先にバックアップを保存しましたか？' + (M.Cloud?.enabled() ? '\n※ 消えるのはこの端末のデータだけです。組織で共有しているデータは消えません。' : '') + (M.Sync?.enabled() ? '\n※ Googleドライブとの同期は解除されます（ドライブ側のデータは残ります）。' : ''), 'すべて削除', true)) { await S.resetAll(); M.toast('すべてのデータを削除しました'); M.go('#/home'); } } } }, 'すべてのデータを削除')),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'Marketing OS について'), h('p.small', 'マーケティングを、感覚ではなく仕組みで回す。'), h('p.small.muted', 'データ形式 v1 ／ 設計資料：REQUIREMENTS.md ほか ／ テスト：tests.html')));
   });
 })(window.MOS);

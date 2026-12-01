@@ -36,9 +36,11 @@
   A.login = async (btn, msg) => {
     try {
       if (btn) btn.disabled = true;
-      const { info } = await M.Google.authorize([], { selectAccount: true, withInfo: true });
+      const { token, info } = await M.Google.authorize([], { selectAccount: true, withInfo: true });
       if (!info?.email) throw new Error('Googleアカウントの情報を取得できませんでした。もう一度お試しください');
       ls.set(KEY, JSON.stringify({ email: info.email, name: info.name || '', picture: info.picture || '', at: new Date().toISOString() }));
+      if (msg) msg.textContent = '';
+      try { await M.Cloud?.signIn(token); } catch (e) { console.warn('team sign-in', e); } // team sharing (if any) starts after reload
       location.reload();
     } catch (e) {
       if (btn) btn.disabled = false;
@@ -50,7 +52,7 @@
   A.logout = async () => {
     if (!await M.confirm('ログアウトしますか？\n・データはこの端末に残り、次にこのアカウントでログインすると表示されます\n・別のGoogleアカウントでログインすると、そのアカウントのデータ（別の保存場所）が表示されます', 'ログアウト')) return;
     try { await M.Store.flush(); } catch (e) { }
-    M.Google.clear(); ls.del(KEY);
+    M.Google.clear(); M.Cloud?.clearAuth(); ls.del(KEY);
     location.hash = '#/home'; location.reload();
   };
 

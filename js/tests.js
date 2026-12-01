@@ -182,6 +182,39 @@
     });
   }
 
+  // ---------- Team sharing (js/cloud.js): the parts that work without the server ----------
+  {
+    const Cl = M.Cloud, Y = M.Sync;
+    const st = {
+      businesses: [{ id: 'b1', createdAt: '2026-01-01', updatedAt: '2026-02-01', data: { name: '事業' } }],
+      records: [{ id: 'r1', type: 'task', bizId: 'b1', createdAt: '2026-01-01', updatedAt: '2026-03-01', updatedBy: 'a@example.com', data: { title: 'タスク' }, history: [] }],
+      docs: { b1: { swot: { S: { items: [] }, _updatedAt: '2026-03-02' }, empty: { _versions: [] } } },
+      activity: [], tombstones: { gone1: '2026-03-03' },
+    };
+    await t('チーム共有', '共有データへの変換と復元で内容が変わらない（未保存の空シートは送らない）', () => {
+      const items = Cl.toItems(st);
+      assert(!items.some(i => /empty/.test(i.id)), 'empty doc must not be sent');
+      assert(items.find(i => i.id === 'gone1').kind === 'del', 'tombstone');
+      return Y.hash(Y.merge(Cl.fromItems(items), {})) === Y.hash(Y.merge(Object.assign({}, st, { docs: { b1: { swot: st.docs.b1.swot } } }), {}));
+    });
+    await t('チーム共有', '送るのは前回の送信より後に変わった分だけ（他のメンバーから届いた分は送り返さない）', () => {
+      const items = Cl.toItems(st);
+      const p = Cl.pending(items, '2026-02-15', { r1: '2026-03-01' });
+      return p.map(i => i.id).sort().join() === ['doc__b1__swot', 'gone1'].join();
+    });
+    await t('チーム共有', 'データベース用の値の変換（文字・数値・真偽・日時）', () => {
+      const o = { s: '日本語', n: 3, f: 1.5, b: true, z: null, t: { ts: '2026-12-01T00:00:00Z' } };
+      const back = Cl.dec(Cl.enc(o));
+      return back.s === '日本語' && back.n === 3 && back.f === 1.5 && back.b === true && back.z === null && back.t === '2026-12-01T00:00:00Z';
+    });
+    await t('チーム共有', '添付ファイルを分割して保存し、元どおりにつなげられる', () => {
+      const b64 = btoa('x'.repeat(5000));
+      const parts = Cl.splitB64(b64, 1000);
+      return parts.length === Math.ceil(b64.length / 1000) && parts.join('') === b64 && parts.slice(0, -1).every(p => p.length % 4 === 0);
+    });
+    await t('チーム共有', '組織に入っていないときは共有しない', () => !Cl.enabled());
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];

@@ -202,10 +202,12 @@
   // topbar ☁: one tap signs in (if needed) and runs Drive sync + Google apps link
   Y.syncNow = async () => {
     try {
-      if (!G.token(G.wanted())) await G.authorize();
+      const needGoogle = Y.enabled() || M.GApps?.enabled();
+      if (needGoogle && !G.token(G.wanted())) await G.authorize();
+      if (M.Cloud?.enabled()) await M.Cloud.connectTap();
       if (Y.enabled()) await Y.sync();
       if (M.GApps?.enabled()) await M.GApps.syncAll();
-      const bad = [Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].find(x => x && x.status !== 'ok');
+      const bad = [M.Cloud?.enabled() ? M.Cloud : null, Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].find(x => x && x.status !== 'ok');
       M.toast(bad ? (bad.message || '同期できませんでした') : '同期しました', bad ? 5000 : 2600);
     } catch (e) { M.toast(e.message, 5000); }
     paint();
@@ -232,14 +234,14 @@
   // ---------- UI ----------
   const LABEL = { syncing: '☁ 同期中…', ok: '☁ 同期済み', needAuth: '☁ タップで同期', error: '☁ ⚠ 同期エラー', offline: '☁ オフライン' };
   Y.topbarButton = () => {
-    if (!Y.enabled() && !M.GApps?.enabled()) return null;
+    if (!Y.enabled() && !M.GApps?.enabled() && !M.Cloud?.enabled()) return null;
     const b = h('button.btn.sm.sync-btn', { id: 'sync-btn', on: { click: () => Y.syncNow() } });
     paint(b); return b;
   };
   // combined state of Drive sync and the Google apps link
   const combined = () => {
-    const xs = [Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].filter(Boolean);
-    if (!G.token(G.wanted())) return { status: 'needAuth', message: '' };
+    const xs = [M.Cloud?.enabled() ? M.Cloud : null, Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].filter(Boolean);
+    if ((Y.enabled() || M.GApps?.enabled()) && !G.token(G.wanted())) return { status: 'needAuth', message: '' };
     for (const s of ['syncing', 'error', 'offline', 'needAuth']) { const x = xs.find(v => v.status === s); if (x) return x; }
     return { status: 'ok', message: '' };
   };
@@ -253,6 +255,7 @@
   }
   M.on('sync-status', () => { paint(); const box = document.getElementById('sync-state'); if (box) box.replaceWith(stateLine()); });
   M.on('gapps-status', () => paint());
+  M.on('cloud-status', () => paint());
 
   function stateLine() {
     const last = cfg().lastSync;

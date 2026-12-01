@@ -365,7 +365,7 @@
       addTab('hist', '更新履歴', () => h('div',
         h('p.small.muted', '作成: ' + U.dt(rec.createdAt) + '　最終更新: ' + U.dt(rec.updatedAt)),
         (rec.history || []).length ? h('div.list', rec.history.map(hh => h('div.list-item', h('div.grow',
-          h('div.small', U.dt(hh.at) + '　変更: ' + hh.fields.map(k => def.fields.find(f => f.key === k)?.label || k).join('、')),
+          h('div.small', U.dt(hh.at) + (hh.by ? '（' + hh.by + '）' : '') + '　変更: ' + hh.fields.map(k => def.fields.find(f => f.key === k)?.label || k).join('、')),
           h('div.small.muted', Object.entries(hh.before).map(([k, v]) => (def.fields.find(f => f.key === k)?.label || k) + '（変更前）: ' + U.truncate(Array.isArray(v) ? v.length + '件' : (v ?? '空欄'), 60)).join(' / ')))))) : h('p.muted', '変更履歴はまだありません。')));
     }
     const save = (close = true) => {

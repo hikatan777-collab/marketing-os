@@ -141,6 +141,14 @@
       view = h('div.card', h('h2', '表示中にエラーが発生しました'), h('pre.small', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || e)), h('p.small', 'データは保存されています。設定からバックアップを取得し、再読み込みしてください。'));
     }
     const top = flowBar(name, 'top'), bottom = flowBar(name, 'bottom');
+    // accounts that logged in before team sharing existed: one Google sign-in to check for an organization
+    if (M.Cloud && M.Auth?.current() && !M.Cloud.signedIn() && !M._cloudNoticeHidden && !window.MOS_DB_NAME) {
+      const box = h('div.sugg.info.no-print', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('span', { style: { flex: '1 1 220px' } }, 'チーム（組織）でのデータ共有を確認するため、Googleにもう一度ログインしてください。'),
+        h('button.btn.sm.primary', { on: { click: () => M.Cloud.connectTap().then(() => { if (M.Cloud.signedIn()) { M._cloudNoticeHidden = true; M.render(); } }) } }, 'Googleにログイン'),
+        h('button.btn.sm.ghost', { on: { click: () => { M._cloudNoticeHidden = true; box.remove(); } } }, 'あとで'));
+      main.appendChild(box);
+    }
     if (top) main.appendChild(top);
     main.appendChild(view);
     if (bottom) main.appendChild(bottom);
@@ -215,5 +223,6 @@
     M.render();
     if (M.Sync && !window.MOS_DB_NAME) M.Sync.init(); // PC ⇄ phone sync through Google Drive (when connected)
     if (M.GApps && !window.MOS_DB_NAME) M.GApps.init(); // Google Calendar / ToDo / Gmail link (when connected)
+    if (M.Cloud && !window.MOS_DB_NAME) M.Cloud.init(); // team data sharing (Firestore), when this account belongs to an organization
   })();
 })(window.MOS);
