@@ -1,6 +1,11 @@
 # PROGRESS — 実装進捗
 
-最終更新：2026-11-30
+最終更新：2026-12-01
+
+## 追加（2026-12-01 第6回：GitHub 連携）
+- Git for Windows を導入し、このフォルダを GitHub リポジトリ（hikatan777-collab/marketing-os、Public）と連携
+- GitHub Pages で公開：https://hikatan777-collab.github.io/marketing-os/
+- `.gitignore`（publish/・.claude/・バックアップJSONを除外）、`.nojekyll` を追加
 
 ## 追加（2026-11-30 第5回：Androidスマホ対応）
 - インストール可能なWebアプリ（PWA）化：manifest.webmanifest、アイコン（icons/）、オフライン用キャッシュ（sw.js）。一度開けばオフラインで起動
