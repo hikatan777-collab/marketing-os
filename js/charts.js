@@ -4,7 +4,7 @@
   const { h, U } = M;
   const NS = 'http://www.w3.org/2000/svg';
   const Ch = M.Charts = {};
-  Ch.PALETTE = ['#5279B5', '#D9822B', '#258579', '#8A63C9', '#DC2626', '#2B9FB8', '#B8950A', '#64748B'];
+  Ch.PALETTE = ['#276FD6', '#F29A1F', '#258579', '#8A63C9', '#DC2626', '#2B9FB8', '#B8950A', '#64748B'];
   const s = (tag, attrs = {}, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v); kids.flat().forEach(k => k != null && el.appendChild(typeof k === 'string' ? document.createTextNode(k) : k)); return el; };
   const niceMax = (v) => { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; };
   const short = (v) => { if (v == null) return ''; const a = Math.abs(v); if (a >= 1e8) return (v / 1e8).toFixed(1).replace(/\.0$/, '') + '億'; if (a >= 1e4) return (v / 1e4).toFixed(1).replace(/\.0$/, '') + '万'; return U.fmt(v); };

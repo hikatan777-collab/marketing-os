@@ -148,7 +148,7 @@
       mk('text', { x: W / 2 + 6, y: H - pad - 6 }, doc.yLabel[0]); mk('text', { x: W / 2 + 6, y: pad + 14 }, doc.yLabel[1]);
       doc.points.forEach((p, i) => {
         const cx = toPx(p.x, 'x'), cy = H - toPx(p.y, 'y');
-        const c = mk('circle', { cx, cy, r: p.own ? 12 : 9, fill: p.own ? '#5279B5' : '#D9822B', 'fill-opacity': .85, stroke: 'var(--surface)', 'stroke-width': 2, style: 'cursor:grab' });
+        const c = mk('circle', { cx, cy, r: p.own ? 12 : 9, fill: p.own ? '#276FD6' : '#F29A1F', 'fill-opacity': .85, stroke: 'var(--surface)', 'stroke-width': 2, style: 'cursor:grab' });
         mk('text', { x: cx, y: cy - 15, 'text-anchor': 'middle', style: 'font-weight:600' }, p.label);
         c.addEventListener('pointerdown', (e) => {
           e.preventDefault(); c.setPointerCapture(e.pointerId);
