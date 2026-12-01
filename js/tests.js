@@ -213,6 +213,11 @@
       return parts.length === Math.ceil(b64.length / 1000) && parts.join('') === b64 && parts.slice(0, -1).every(p => p.length % 4 === 0);
     });
     await t('チーム共有', '組織に入っていないときは共有しない', () => !Cl.enabled());
+    await t('チーム共有', '招待メール：宛先・アプリのURL・ログインするメールアドレス・はじめ方が入る', () => {
+      const m = Cl.inviteText('new.member@example.com');
+      return m.to === 'new.member@example.com' && /招待/.test(m.subject) && m.text.includes(Cl.appUrl()) && m.text.includes('new.member@example.com') && /Googleでログイン/.test(m.text);
+    });
+    await t('チーム共有', '招待制：テスト画面以外では、組織のメンバーでないと中に入れない（入口の確認がある）', () => typeof Cl.gate === 'function' && typeof M.Auth.showMessage === 'function');
   }
 
   // ---------- Team (js/views-org.js) ----------

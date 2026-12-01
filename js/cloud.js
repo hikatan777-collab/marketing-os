@@ -253,7 +253,11 @@
       do {
         again = false;
         try { await syncOnce(); }
-        catch (e) { if (e.auth) setStatus('needAuth', e.message); else if (e.offline) setStatus('offline', e.message); else { console.error(e); setStatus('error', e.message); } }
+        catch (e) {
+          if (e.auth) setStatus('needAuth', e.message); else if (e.offline) setStatus('offline', e.message); else { console.error(e); setStatus('error', e.message); }
+          // removed from the organization by an admin -> stop sharing; the next start shows "not invited"
+          if (e.status === 403 && !(await C.findOrg().catch(() => 'unknown'))) { S.setSetting('cloud', {}); await S.flush(); M.toast('組織から外されたため、データの共有を終了しました', 6000); setTimeout(() => location.reload(), 2500); }
+        }
       } while (again);
       running = null;
     })();
@@ -274,6 +278,25 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && C.enabled()) C.sync(); });
   window.addEventListener('online', () => { if (C.enabled()) C.sync(); });
   setInterval(() => { if (document.visibilityState === 'visible' && C.enabled() && navigator.onLine !== false && !running) C.sync(); }, 20000);
+
+  // invite only: the app opens only for members of an organization (checked once per device, then remembered)
+  C.gate = async () => {
+    if (C.enabled()) return true;
+    const A = M.Auth;
+    try {
+      if (!(await C.ensureAuth())) {
+        A.showMessage('もう一度ログインしてください', '招待されているかを確認するため、Googleでログインし直してください。', [['ログインし直す', () => A.logoutNow(), true]]);
+        return false;
+      }
+      const org = await C.findOrg();
+      if (org) { await join(org); return true; }
+    } catch (e) {
+      if (e.offline) { A.showMessage('インターネットに接続してください', 'この端末で初めて使うときは、招待されているかの確認のためにインターネット接続が必要です。', [['もう一度試す', () => location.reload(), true]]); return false; }
+      console.warn('gate', e);
+    }
+    A.showMessage('このアカウントは招待されていません', '「' + me() + '」は、まだどの組織にも招待されていません。\n使うには、組織の管理者に、このメールアドレスでの招待を依頼してください。', [['別のアカウントでログイン', () => A.logoutNow(), true], ['もう一度確認する', () => location.reload()]]);
+    return false;
+  };
 
   // on start: find out whether this account belongs to an organization (an admin may have added it)
   C.init = async () => {
@@ -315,6 +338,41 @@
     if (C.enabled()) await C.sync(); else await C.init();
   };
 
+  // ================= invitation e-mail =================
+  C.appUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  C.inviteText = (email) => {
+    const org = cfg().orgName || '組織', from = M.Auth?.current()?.name || me();
+    return {
+      to: email,
+      subject: '【Marketing OS】' + org + ' への招待',
+      text: [
+        'こんにちは。', '', from + ' さんから、マーケティング管理アプリ「Marketing OS」の組織「' + org + '」に招待されました。', '',
+        '■ はじめ方（1分）',
+        '1. 次のURLを開きます（スマホでもPCでも使えます）', '   ' + C.appUrl(), '',
+        '2. 「Googleでログイン」を押し、このメールアドレス（' + email + '）のGoogleアカウントを選びます', '',
+        '3. ログインすると、組織のデータが表示されます', '   ※「このアプリは確認されていません」と表示された場合は「続行」を押してください', '',
+        '■ スマホのホーム画面に追加するには', 'Chromeで上のURLを開き、右上の「︙」→「アプリをインストール」（iPhoneのSafariは共有ボタン →「ホーム画面に追加」）', '',
+        'わからないことがあれば、' + from + ' さんにお問い合わせください。',
+      ].join('\n'),
+    };
+  };
+  C.inviteDialog = (email) => {
+    const msg = C.inviteText(email);
+    const area = h('textarea', { rows: 12, readonly: true, style: { fontSize: '13px' } }, msg.text);
+    const mailto = 'mailto:' + encodeURIComponent(email) + '?subject=' + encodeURIComponent(msg.subject) + '&body=' + encodeURIComponent(msg.text);
+    const m = M.modal({
+      kind: 'dialog', title: '招待メールを送る',
+      body: h('div', h('p.small', h('b', '宛先：'), email), h('p.small', h('b', '件名：'), msg.subject), area,
+        h('div', { style: { display: 'grid', gap: '8px', marginTop: '10px' } },
+          M.GApps?.enabled() ? h('button.btn.primary', { style: { justifyContent: 'center' }, on: { click: async () => {
+            if (!await M.confirm(email + ' に招待メールを送信します（あなたのGmailから送られます）。', '送信する')) return;
+            try { await M.GApps.sendMail(msg); m.close(); M.toast(email + ' に招待メールを送りました', 4000); } catch (e) { M.toast(e.message, 6000); }
+          } } }, '✉ Gmailからそのまま送信') : null,
+          h('a.btn' + (M.GApps?.enabled() ? '' : '.primary'), { href: mailto, style: { justifyContent: 'center' } }, '📮 メールアプリで送る（内容は入力済み）'),
+          h('button.btn', { style: { justifyContent: 'center' }, on: { click: async () => { try { await navigator.clipboard.writeText(msg.subject + '\n\n' + msg.text); M.toast('コピーしました。LINEやチャットに貼り付けて送れます'); } catch (e) { area.select(); M.toast('文面を選択しました。コピーして使ってください'); } } } }, '📋 文面をコピー（LINE・チャットで送る）'))),
+    });
+  };
+
   // ================= UI =================
   const LABEL = { ok: ['共有中', 'ok'], syncing: ['同期中…', 'info'], needAuth: ['ログインの確認が必要', 'warn'], error: ['エラー', 'bad'], offline: ['オフライン（つながると送ります）', 'warn'], off: ['未接続', ''] };
   C.statusLine = () => {
@@ -349,6 +407,7 @@
         h('div.grow', h('b', m.email), m.email === me() ? h('span.small.muted', '（あなた）') : null),
         isAdmin && m.email !== me()
           ? h('div.row', (() => { const s = h('select', { style: { width: 'auto' } }, [['admin', '管理者'], ['member', 'メンバー']].map(([v, l]) => h('option', { value: v, selected: m.role === v }, l))); s.addEventListener('change', () => C.setRole(m.email, s.value).then(() => M.toast('役割を変更しました')).catch(e => M.toast(e.message, 5000))); return s; })(),
+            h('button.btn.sm', { title: '招待メールを送る', on: { click: () => C.inviteDialog(m.email) } }, '✉ 招待'),
             h('button.btn.sm.danger', { on: { click: async () => { if (await M.confirm(m.email + ' を組織から外しますか？\nこの人は組織のデータを見られなくなります（この人の端末に残っている分は消えません）。', '外す', true)) { C.removeMember(m.email).then(() => { M.toast('外しました'); loadMembers(); }).catch(e => M.toast(e.message, 5000)); } } } }, '外す'))
           : M.UI.badge(m.role === 'admin' ? '管理者' : 'メンバー', m.role === 'admin' ? 'info' : ''))));
     }).catch(e => { list.innerHTML = ''; list.append(h('div.sugg.bad', e.message)); });
@@ -361,8 +420,8 @@
       h('div.row', h('button.btn.primary', { on: { click: () => C.connectTap().then(() => M.toast(C.status === 'ok' ? '同期しました' : C.message, 4000)) } }, '今すぐ同期'), h('button.btn', { on: { click: () => C.leave() } }, 'この端末で共有をやめる')),
       h('h3', { style: { marginTop: '14px' } }, 'メンバー'), list,
       isAdmin ? h('div', { style: { marginTop: '10px' } },
-        h('div.row', email, role, h('button.btn', { on: { click: () => { C.addMember(email.value, role.value).then(() => { M.toast('追加しました'); email.value = ''; loadMembers(); }).catch(e => M.toast(e.message, 5000)); } } }, '＋ メンバーを追加')),
-        h('p.small.muted', '※ 追加した人がアプリにログインできるようにするには、Google Cloud の「テストユーザー」にもそのGmailアドレスの登録が必要です（Claudeに頼めます）。')) : null);
+        h('div.row', email, role, h('button.btn', { on: { click: () => { const to = email.value.trim(); C.addMember(to, role.value).then(() => { email.value = ''; loadMembers(); C.inviteDialog(to); }).catch(e => M.toast(e.message, 5000)); } } }, '＋ メンバーを追加して招待')),
+        h('p.small.muted', '追加すると招待メールの画面が開きます。招待された人は、そのGmailアドレスでGoogleログインするだけで使い始められます。')) : null);
     return card;
   };
 })(window.MOS);

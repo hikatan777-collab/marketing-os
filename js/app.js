@@ -259,6 +259,8 @@
     }
     if (navigator.storage?.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).then(p => { M.storagePersisted = !!p; }).catch(() => { });
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); M.installPrompt = e; if (M.parseHash().name === 'settings') M.render(); });
+    // invite only: someone who signed in with Google but is not a member of an organization does not get in
+    if (M.Auth?.required() && M.Cloud && !(await M.Cloud.gate())) return;
     M.render();
     if (M.Sync && !window.MOS_DB_NAME) M.Sync.init(); // PC ⇄ phone sync through Google Drive (when connected)
     if (M.GApps && !window.MOS_DB_NAME) M.GApps.init(); // Google Calendar / ToDo / Gmail link (when connected)

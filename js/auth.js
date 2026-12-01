@@ -69,11 +69,26 @@
         h('p.sub', 'マーケティングを、感覚ではなく仕組みで回す。'),
         btn, msg,
         h('ul.small.login-notes',
-          h('li', '利用できるのは、管理者が登録したGoogleアカウントだけです。'),
+          h('li', '招待制です。組織の管理者から招待されたGoogleアカウントで使えます。'),
           h('li', 'データはアカウントごとに分かれて保存されます。同じ端末でも、別のアカウントのデータは見えません。'),
-          h('li', 'Googleの画面で「このアプリは確認されていません」と出たら「続行」を押してください。'))));
+          h('li', 'Googleの画面で「このアプリは確認されていません」と出たら「続行」を押してください。')),
+        h('p.small', { style: { marginTop: '10px' } }, h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, 'プライバシーポリシー'))));
     document.body.appendChild(box);
   };
+
+  // full-screen message instead of the app (e.g. "not invited"); buttons: [[label, fn, primary?]]
+  A.showMessage = (title, text, buttons = []) => {
+    document.body.classList.add('login-mode');
+    document.querySelector('.login-screen')?.remove();
+    const u = A.current();
+    document.body.appendChild(h('div.login-screen', h('div.login-card',
+      h('div.login-logo', 'M'), h('h1', { style: { fontSize: '20px' } }, title),
+      h('p', { style: { textAlign: 'left', whiteSpace: 'pre-wrap' } }, text),
+      u ? h('p.small.muted', 'ログイン中：' + u.email) : null,
+      h('div', { style: { display: 'grid', gap: '8px', marginTop: '14px' } }, buttons.map(([label, fn, primary]) => h('button.btn' + (primary ? '.primary' : ''), { style: { justifyContent: 'center' }, on: { click: fn } }, label))))));
+  };
+  // sign out without asking (used on the "not invited" screen)
+  A.logoutNow = () => { M.Google.clear(); M.Cloud?.clearAuth(); ls.del(KEY); location.hash = '#/home'; location.reload(); };
 
   // account card for Settings / the profile button
   A.accountBody = () => {

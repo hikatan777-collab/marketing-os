@@ -224,6 +224,7 @@
   };
   X.gmailLink = (threadId) => 'https://mail.google.com/mail/u/0/#all/' + threadId;
   X.createDraft = async (msg) => { await j(GM + '/drafts', body('POST', { message: { raw: mime(msg) } })); };
+  X.sendMail = async (msg) => { if (!X.ready()) await G.authorize(SC()); await j(GM + '/messages/send', body('POST', { raw: mime(msg) })); };
   let myAddress = null;
   X.myAddress = async () => (myAddress = myAddress || (await j(GM + '/profile')).emailAddress);
 
