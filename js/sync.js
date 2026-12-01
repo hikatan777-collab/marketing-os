@@ -6,19 +6,15 @@
 'use strict';
 (function (M) {
   const { h, U, Store: S } = M;
-  // OAuth client ID of the app (public identifier, not a secret). Created in Google Cloud console.
-  const CLIENT_ID = '15898318851-1oo03f453kdtare1f303vs7fde2mdd1t.apps.googleusercontent.com'; // Google Cloud project "marketing-os-sync"
-  // drive.file = access ONLY to files this app created (not the rest of the user's Drive)
-  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  // scope drive.file (js/google.js) = access ONLY to files this app created (not the rest of the user's Drive)
   const FOLDER_NAME = 'Marketing OS 同期データ（削除しないでください）';
   const DATA_NAME = 'marketing-os-data.json';
   const ATT_PREFIX = 'att_';
   const API = 'https://www.googleapis.com/drive/v3/files';
   const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-  const TOKEN_KEY = 'mos-sync-token';
 
   const Y = M.Sync = { status: 'off', message: '' };
-  Y.configured = () => !!CLIENT_ID;
+  Y.configured = () => !!M.Google?.CLIENT_ID;
   const cfg = () => S.settings().sync || {};
   const setCfg = (patch) => S.setSetting('sync', Object.assign({}, cfg(), patch));
   Y.enabled = () => Y.configured() && !!cfg().enabled;
@@ -63,54 +59,16 @@
   };
   Y.hash = (obj) => { const s = JSON.stringify(obj); let x = 5381; for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36) + ':' + s.length; };
 
-  // ---------- Google sign-in (access token, 1 hour) ----------
-  let memToken = null;
-  const getToken = () => {
-    let t = memToken;
-    try { t = t || JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch (e) { }
-    return t && t.exp > Date.now() + 60000 ? t.token : null;
-  };
-  const setToken = (token, sec) => { memToken = { token, exp: Date.now() + (Number(sec) || 3600) * 1000 }; try { localStorage.setItem(TOKEN_KEY, JSON.stringify(memToken)); } catch (e) { } };
-  const clearToken = () => { memToken = null; try { localStorage.removeItem(TOKEN_KEY); } catch (e) { } };
+  // ---------- Google sign-in (shared: js/google.js) ----------
+  const G = M.Google;
+  const getToken = () => G.token(G.SCOPES.drive);
+  const clearToken = () => G.clear();
   Y.hasToken = () => !!getToken();
-
-  let gisP = null;
-  Y.loadGIS = () => {
-    if (window.google?.accounts?.oauth2) return Promise.resolve();
-    if (gisP) return gisP;
-    gisP = new Promise((res, rej) => {
-      const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
-      s.onload = () => res(); s.onerror = () => { gisP = null; s.remove(); rej(new Error('Googleのログイン部品を読み込めませんでした（オフラインの可能性があります）')); };
-      document.head.appendChild(s);
-    });
-    return gisP;
-  };
-  // Must run directly from a tap (the browser blocks the sign-in window otherwise)
-  const authorize = () => new Promise((res, rej) => {
-    if (!window.google?.accounts?.oauth2) { Y.loadGIS().catch(() => { }); return rej(new Error('Googleのログイン部品を準備しています。数秒後にもう一度押してください')); }
-    const client = google.accounts.oauth2.initTokenClient({
-      client_id: CLIENT_ID, scope: SCOPE, prompt: '',
-      callback: (r) => {
-        if (r.error) return rej(new Error('Googleへのログインに失敗しました（' + (r.error_description || r.error) + '）'));
-        if (!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) return rej(new Error('Googleドライブへのアクセスが許可されませんでした。もう一度押して、チェックを入れて許可してください'));
-        setToken(r.access_token, r.expires_in); res(r.access_token);
-      },
-      error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'ログイン画面が閉じられました' : e?.type === 'popup_failed_to_open' ? 'ログイン画面を開けませんでした（ポップアップがブロックされた可能性があります）' : 'Googleへのログインに失敗しました')),
-    });
-    client.requestAccessToken();
-  });
+  Y.loadGIS = () => G.loadGIS();
+  const authorize = () => G.authorize(G.SCOPES.drive);
 
   // ---------- Drive REST ----------
-  const authErr = () => Object.assign(new Error('Googleへのログインの有効期限が切れました'), { auth: true });
-  async function api(url, opt = {}) {
-    const tok = getToken(); if (!tok) throw authErr();
-    let r;
-    try { r = await fetch(url, Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + tok }, opt.headers || {}) })); }
-    catch (e) { throw Object.assign(new Error('インターネットに接続できません'), { offline: true }); }
-    if (r.status === 401) { clearToken(); throw authErr(); }
-    if (!r.ok) { let m = String(r.status); try { const j = await r.json(); m += ' ' + (j.error?.message || ''); } catch (e) { } throw new Error('Googleドライブとの通信に失敗しました（' + m + '）'); }
-    return r;
-  }
+  const api = (url, opt = {}) => G.api(url, opt, G.SCOPES.drive);
   let folderId = null;
   async function getFolder() {
     const q = "mimeType='application/vnd.google-apps.folder' and name='" + FOLDER_NAME + "' and trashed=false";
@@ -241,19 +199,21 @@
       M.render();
     } catch (e) { M.toast(e.message, 5000); }
   };
+  // topbar ☁: one tap signs in (if needed) and runs Drive sync + Google apps link
   Y.syncNow = async () => {
     try {
-      if (!getToken()) await authorize();
-      await Y.sync();
-      if (Y.status === 'ok') M.toast('同期しました');
-      else if (Y.message) M.toast(Y.message, 5000);
+      if (!G.token(G.wanted())) await G.authorize();
+      if (Y.enabled()) await Y.sync();
+      if (M.GApps?.enabled()) await M.GApps.syncAll();
+      const bad = [Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].find(x => x && x.status !== 'ok');
+      M.toast(bad ? (bad.message || '同期できませんでした') : '同期しました', bad ? 5000 : 2600);
     } catch (e) { M.toast(e.message, 5000); }
+    paint();
   };
   Y.disconnect = async () => {
     if (!await M.confirm('このデバイスの同期を解除します。\n・この端末のデータはそのまま残ります\n・Googleドライブに保存された同期データも残ります（もう一度接続すると再開できます）', '同期を解除')) return;
-    const tok = getToken();
-    if (tok && window.google?.accounts?.oauth2) try { google.accounts.oauth2.revoke(tok, () => { }); } catch (e) { }
-    clearToken(); S.setSetting('sync', { enabled: false }); setStatus('off'); M.render();
+    if (!S.settings().gapps?.enabled) G.revoke(); // keep the sign-in when the Google apps link still uses it
+    S.setSetting('sync', { enabled: false }); setStatus('off'); M.render();
   };
 
   // ---------- automatic sync ----------
@@ -272,18 +232,27 @@
   // ---------- UI ----------
   const LABEL = { syncing: '☁ 同期中…', ok: '☁ 同期済み', needAuth: '☁ タップで同期', error: '☁ ⚠ 同期エラー', offline: '☁ オフライン' };
   Y.topbarButton = () => {
-    if (!Y.enabled()) return null;
+    if (!Y.enabled() && !M.GApps?.enabled()) return null;
     const b = h('button.btn.sm.sync-btn', { id: 'sync-btn', on: { click: () => Y.syncNow() } });
     paint(b); return b;
   };
+  // combined state of Drive sync and the Google apps link
+  const combined = () => {
+    const xs = [Y.enabled() ? Y : null, M.GApps?.enabled() ? M.GApps : null].filter(Boolean);
+    if (!G.token(G.wanted())) return { status: 'needAuth', message: '' };
+    for (const s of ['syncing', 'error', 'offline', 'needAuth']) { const x = xs.find(v => v.status === s); if (x) return x; }
+    return { status: 'ok', message: '' };
+  };
   function paint(b) {
     b = b || document.getElementById('sync-btn'); if (!b) return;
-    b.textContent = LABEL[Y.status] || '☁ 同期';
-    b.classList.toggle('warn', Y.status === 'needAuth' || Y.status === 'error');
-    const last = cfg().lastSync;
-    b.title = (Y.message ? Y.message + '\n' : '') + (last ? '最終同期：' + U.dt(last) : 'まだ同期していません') + '\n押すと今すぐ同期します';
+    const c = combined();
+    b.textContent = LABEL[c.status] || '☁ 同期';
+    b.classList.toggle('warn', c.status === 'needAuth' || c.status === 'error');
+    const last = cfg().lastSync || M.GApps && (S.settings().gapps || {}).lastSync;
+    b.title = (c.message ? c.message + '\n' : '') + (last ? '最終同期：' + U.dt(last) : 'まだ同期していません') + '\n押すと今すぐ同期します';
   }
   M.on('sync-status', () => { paint(); const box = document.getElementById('sync-state'); if (box) box.replaceWith(stateLine()); });
+  M.on('gapps-status', () => paint());
 
   function stateLine() {
     const last = cfg().lastSync;

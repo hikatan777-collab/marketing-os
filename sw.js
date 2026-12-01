@@ -2,12 +2,12 @@
    Strategy: network first (always the latest version when online), cache as fallback (offline).
    Only the app's own files are cached. User data lives in IndexedDB and is never touched here. */
 'use strict';
-const CACHE = 'marketing-os-v3'; // bump when files are added/removed
+const CACHE = 'marketing-os-v4'; // bump when files are added/removed
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/core.js', './js/content.js', './js/calc.js', './js/schema.js', './js/components.js', './js/charts.js',
   './js/views-home.js', './js/views-entity.js', './js/views-analysis.js', './js/views-strategy.js',
-  './js/views-design.js', './js/views-operation.js', './js/views-improve.js', './js/views-system.js', './js/sync.js', './js/app.js',
+  './js/views-design.js', './js/views-operation.js', './js/views-improve.js', './js/views-system.js', './js/google.js', './js/sync.js', './js/gapps.js', './js/views-mail.js', './js/app.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 

@@ -204,5 +204,6 @@
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); M.installPrompt = e; if (M.parseHash().name === 'settings') M.render(); });
     M.render();
     if (M.Sync && !window.MOS_DB_NAME) M.Sync.init(); // PC ⇄ phone sync through Google Drive (when connected)
+    if (M.GApps && !window.MOS_DB_NAME) M.GApps.init(); // Google Calendar / ToDo / Gmail link (when connected)
   })();
 })(window.MOS);

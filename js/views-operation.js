@@ -37,7 +37,7 @@
         const k = key(d); const ev = events.filter(e => e.date === k || (e.from && e.to && e.from <= k && k <= e.to));
         return h('div', { style: { minHeight: '92px', background: d.getMonth() === st.m ? 'var(--surface)' : 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '3px', overflow: 'hidden', outline: k === today ? '2px solid var(--primary)' : null } },
           h('div.small' + (d.getMonth() === st.m ? '' : '.muted'), d.getDate()),
-          ev.slice(0, 4).map(e => h('div', { title: e.label, style: { fontSize: '11px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', borderRadius: '3px', padding: '0 4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }, on: { click: () => e.id && UI.openRecord(e.id) } }, e.label)),
+          ev.slice(0, 4).map(e => h('div', { title: e.label, style: { fontSize: '11px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', borderRadius: '3px', padding: '0 4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }, on: { click: () => { if (e.id) UI.openRecord(e.id); else if (e.url) window.open(e.url, '_blank', 'noopener'); } } }, e.label)),
           ev.length > 4 ? h('div.small.muted', '他' + (ev.length - 4) + '件') : null);
       }));
     return h('div.card', h('div.card-head', h('div.row', h('button.btn.sm', { on: { click: () => nav(-1) } }, '◀'), h('h2', { style: { margin: 0 } }, st.y + '年' + (st.m + 1) + '月'), h('button.btn.sm', { on: { click: () => nav(1) } }, '▶'), h('button.btn.sm', { on: { click: () => { const d = new Date(); st.y = d.getFullYear(); st.m = d.getMonth(); M.render(); } } }, '今月'))), grid);
@@ -319,7 +319,7 @@
       noBasis.length ? h('div.sugg', '根拠や関連情報が紐付いていない施策が ' + noBasis.length + ' 件あります：', noBasis.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id))), h('div.why', '「なぜこの施策をやるのか」を後から振り返れるよう、根拠・関連戦略・関連課題を紐付けましょう。')) : null,
       M.EntityList('initiative', { views: ['kanban', 'table', 'calendar'], columns: ['title', 'category', 'status', 'priority', 'ice', 'budget', 'owner', 'due'],
         renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.initStatus, r => [r.data.category, M.Calc.ice(r.data.ice) != null ? 'ICE ' + M.Calc.ice(r.data.ice).toFixed(1) : null, r.data.owner, r.data.due ? '〆' + r.data.due : null].filter(Boolean).map(t => h('span', t)), open), calendar: () => M.calendarView(events, '_initCal') },
-        extraActions: () => [{ label: 'タスクを追加', run: (r) => UI.recordDrawer('task', null, { initiative: [r.id], status: '未着手' }) }, { label: '検証を作成', run: (r) => UI.recordDrawer('experiment', null, { title: S.titleOf(r) + ' の検証', initiative: [r.id], hypothesis: r.data.relHypo || [] }) }] })));
+        extraActions: () => [{ label: 'タスクを追加', run: (r) => UI.recordDrawer('task', null, { initiative: [r.id], status: '未着手' }) }, { label: '検証を作成', run: (r) => UI.recordDrawer('experiment', null, { title: S.titleOf(r) + ' の検証', initiative: [r.id], hypothesis: r.data.relHypo || [] }) }, ...(M.GApps?.enabled() ? [M.GApps.draftAction('initiative')] : [])] })));
   });
 
   // ---------- Tasks ----------
@@ -327,9 +327,10 @@
     const rows = S.list('task');
     const overdue = rows.filter(r => r.data.due && r.data.due < U.today() && r.data.status !== '完了');
     return M.page('tasks', 'タスク管理', '施策を日々の作業に分解して進捗を管理します。', h('div',
+      M.GApps ? M.GApps.bar(' ToDo（タスク）') : null,
       overdue.length ? h('div.sugg.bad', '期限切れのタスクが ' + overdue.length + ' 件あります：', overdue.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id)))) : null,
       rows.length ? h('div.card', { style: { marginBottom: '14px' } }, h('h3', '進み具合'), M.Charts.hbar(M.OPT.taskStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || '未着手') === s).length, color: s === '完了' ? '#258579' : null })), { fmt: v => v + '件' })) : null,
-      M.EntityList('task', { views: ['kanban', 'table'], renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [r.data.owner, r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
+      M.EntityList('task', { views: ['kanban', 'table'], extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []), renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [r.data.owner, r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
   });
 
   // ---------- Calendar ----------
@@ -341,8 +342,14 @@
       ...S.list('experiment').map(r => r.data.start ? { from: r.data.start, to: r.data.end || r.data.start, label: '🧪' + S.titleOf(r), id: r.id, color: 'var(--bad-weak)' } : null),
     ].filter(Boolean);
     const dl = S.currentBiz()?.data.deadline; if (dl) ev.push({ date: dl, label: '🎯目標達成期限', color: 'var(--bad-weak)' });
-    return M.page('calendar', 'カレンダー', '施策・タスク・コンテンツ公開日・検証期間をまとめて表示します。', h('div', M.calendarView(ev, '_cal'),
-      h('div.legend', h('span', h('i', { style: { background: 'var(--primary-weak)' } }), '施策期間'), h('span', h('i', { style: { background: 'var(--warn-weak)' } }), '期限'), h('span', h('i', { style: { background: 'var(--ok-weak)' } }), '公開日・完了'), h('span', h('i', { style: { background: 'var(--bad-weak)' } }), '検証・目標期限'))));
+    // your Google Calendar events (read only), for the month on screen
+    const cs = M.page._cal || (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
+    const showG = M.GApps?.ready() && S.settings().calShowGoogle !== false;
+    if (showG) ev.push(...M.GApps.monthEvents(cs.y, cs.m));
+    const gToggle = M.GApps?.ready() ? h('label.row.small', { style: { gap: '6px' } }, (() => { const c = h('input', { type: 'checkbox', checked: showG }); c.addEventListener('change', () => { S.setSetting('calShowGoogle', c.checked); M.render(); }); return c; })(), 'Googleカレンダーの予定も表示') : null;
+    return M.page('calendar', 'カレンダー', '施策・タスク・コンテンツ公開日・検証期間をまとめて表示します。', h('div', M.GApps ? M.GApps.bar('カレンダー・ToDo') : null, M.calendarView(ev, '_cal'),
+      h('div.legend', h('span', h('i', { style: { background: 'var(--primary-weak)' } }), '施策期間'), h('span', h('i', { style: { background: 'var(--warn-weak)' } }), '期限'), h('span', h('i', { style: { background: 'var(--ok-weak)' } }), '公開日・完了'), h('span', h('i', { style: { background: 'var(--bad-weak)' } }), '検証・目標期限'), showG ? h('span', h('i', { style: { background: '#E3F0E8' } }), 'G＝Googleカレンダーの予定（押すとGoogleで開く）') : null),
+      gToggle));
   });
 
   // ---------- Budget ----------

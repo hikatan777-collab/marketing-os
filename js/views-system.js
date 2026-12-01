@@ -11,6 +11,9 @@
         h('div.card', h('h2', '利用可能（実装済み）'), h('div.list',
           h('div.list-item', h('div.grow', h('b', 'CSVインポート / エクスポート'), h('div.small.muted', '各一覧画面から利用できます。広告管理画面や会計ソフトのレポートを取り込めます。'))),
           h('div.list-item', h('div.grow', h('b', '実績データCSV'), h('div.small.muted', 'データ分析 → データ入力 からテンプレートをダウンロードして取り込みます。')), h('a.btn.sm', { href: '#/data' }, '開く')),
+          h('div.list-item', h('div.grow', h('b', 'Googleドライブ（PCとスマホの同期）'), h('div.small.muted', 'データと添付ファイルをGoogleドライブ経由で端末間で自動同期します。')), h('a.btn.sm', { href: '#/settings' }, '設定へ')),
+          h('div.list-item', h('div.grow', h('b', 'Googleカレンダー / Google ToDo'), h('div.small.muted', '施策・公開日・検証・目標期限をカレンダーへ、タスクをToDoへ。日付の変更や完了は両方向に反映します。')), h('a.btn.sm', { href: '#/calendar' }, '開く')),
+          h('div.list-item', h('div.grow', h('b', 'Gmail'), h('div.small.muted', '受信メールをタスク・顧客の声に。下書き作成、毎日の予定メール（自分宛て）。')), h('a.btn.sm', { href: '#/mail' }, '開く')),
           h('div.list-item', h('div.grow', h('b', 'JSONバックアップ / 復元'), h('div.small.muted', 'すべての事業・データ・添付ファイルを1ファイルで書き出し／復元できます。')), h('a.btn.sm', { href: '#/settings' }, '設定へ')))),
         h('div.card', h('h2', '今後の連携候補（未実装）'), h('div.table-wrap', h('table.tbl', h('thead', h('tr', h('th', 'サービス'), h('th', '取得データ'), h('th', '連携先'), h('th', '状態'))), h('tbody', planned.map(p => h('tr', p.map(x => h('td.small', x)), h('td', UI.badge('未実装'))))))),
           h('p.small.muted', '連携時は各サービスのAPI仕様・利用規約・取得制限に従い、取得元と取得日時を記録します。未取得の指標は0として扱いません。'))),
@@ -42,6 +45,7 @@
           h('p.small.muted', M.Sync?.enabled() ? 'データはこの端末のブラウザに保存され、下の「PCとスマホの同期」でGoogleドライブを通じてもう一方の端末とそろえられます。' : 'データはこの端末のブラウザの中に保存されます。PCとスマホでデータをそろえるには、下の「PCとスマホの同期」を使います。'));
       })(),
       M.Sync ? M.Sync.settingsCard() : null,
+      M.GApps ? M.GApps.settingsCard() : null,
       h('div.card', { style: { marginTop: '14px' } }, h('h2', 'バックアップと復元'),
         h('p.small', 'データはこのブラウザ（' + (S.persistMode === 'indexeddb' ? 'IndexedDB' : 'localStorage') + '）に保存され、ページ更新やPC再起動後も保持されます。ブラウザのデータ削除・故障に備え、定期的にバックアップを保存してください。'),
         h('p.small', '保存先：' + location.origin.replace('null', 'ファイル直接') + '（開いたアドレス・端末・ブラウザごとに別の保存場所です。例：PCの start.bat と、スマホの公開アドレスは別のデータ）'),

@@ -18,6 +18,12 @@
 3. 以後は自動で同期します。ログインは約1時間で切れるので、右上が「☁ タップで同期」になったら押してください。
 - 設定は Google Cloud のプロジェクト「marketing-os-sync」にあります。別のGoogleアカウントでも使う場合は「Google Auth Platform → 対象 → テストユーザー」に追加します。
 
+## Googleカレンダー・ToDo・Gmail と連動する
+1. アプリの「設定」→「Googleカレンダー・ToDo・Gmail との連動」→「📅 Googleと連動する」を押します（PC・スマホそれぞれで1回）。
+2. Googleの画面で、表示されるすべての項目にチェックを入れて許可します。
+3. Googleカレンダーに「Marketing OS」カレンダー、Google ToDo に「Marketing OS」リストが作られ、自動で同期します。
+- 使っている Google Cloud の機能：Drive API・Calendar API・Tasks API・Gmail API（プロジェクト「marketing-os-sync」）。
+
 以下は、手作業でアップロードする場合の手順です（参考）。
 
 ---

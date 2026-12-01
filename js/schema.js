@@ -4,11 +4,12 @@
   // ---------- Navigation ----------
   M.NAV = [
     { group: 'WORKSPACE', jp: 'はじめに・目標', step: 1, icon: '🏠', items: [['home', 'ホーム'], ['flow', 'マーケティングの進め方'], ['business', '事業管理']] },
+    { group: 'SCHEDULE', jp: '予定・タスク', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
     { group: 'RESEARCH', jp: '調べる', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
     { group: 'ANALYSIS', jp: '整理する', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
     { group: 'STRATEGY', jp: '狙いを決める', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
     { group: 'DESIGN', jp: '売り方を設計する', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
-    { group: 'OPERATION', jp: '数値を決めて実行する', step: 6, icon: '🚀', items: [['kpi', 'KGI・KPI管理'], ['simulator', '数値シミュレーター'], ['data', 'データ分析'], ['initiatives', '施策管理'], ['tasks', 'タスク管理'], ['calendar', 'カレンダー'], ['budget', '予算管理']] },
+    { group: 'OPERATION', jp: '数値を決めて実行する', step: 6, icon: '🚀', items: [['kpi', 'KGI・KPI管理'], ['simulator', '数値シミュレーター'], ['data', 'データ分析'], ['initiatives', '施策管理'], ['budget', '予算管理']] },
     { group: 'IMPROVEMENT', jp: '振り返って改善する', step: 9, icon: '🔧', items: [['issues', '課題管理'], ['hypotheses', '仮説管理'], ['experiments', '仮説検証'], ['improvements', '改善履歴']] },
     { group: 'KNOWLEDGE', jp: '学ぶ・残す', step: 12, icon: '📚', items: [['knowledge', 'ナレッジベース'], ['learn', '学習ガイド'], ['glossary', '用語集'], ['ideas', 'アイデア管理']] },
     { group: 'SYSTEM', jp: '設定・連携', icon: '⚙️', items: [['integrations', '外部連携'], ['settings', '設定']] },

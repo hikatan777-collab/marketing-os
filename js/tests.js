@@ -116,6 +116,46 @@
     });
   }
 
+  // ---------- Google apps link (calendar / ToDo / Gmail): the parts that work without Google ----------
+  {
+    const X = M.GApps;
+    await t('Google連動', 'カレンダーとタスクがメニューの独立した枠「予定・タスク」にある', () => {
+      const g = M.NAV.find(x => x.group === 'SCHEDULE'); const op = M.NAV.find(x => x.group === 'OPERATION');
+      return !!g && ['calendar', 'tasks', 'mail'].every(r => g.items.some(([k]) => k === r)) && !op.items.some(([k]) => k === 'tasks' || k === 'calendar');
+    });
+    const b = S.createBiz({ name: 'G連動テスト' });
+    const ini = S.create('initiative', { title: '春キャンペーン', start: '2026-03-01', end: '2026-03-31', due: '2026-03-25' });
+    const tk = S.create('task', { title: 'バナー作成', due: '2026-03-10', status: '完了', note: 'サイズ3種' });
+    S.create('task', { title: '日付なし' });
+    S.create('content', { title: '告知投稿', publishDate: 'not-a-date' });
+    await t('Google連動', 'Googleカレンダーに書き込む予定：施策の期間・期限（タスクはToDo側なので除外、不正な日付は除外）', () => {
+      const ev = X.desiredEvents().filter(e => e.recId === ini.id || e.recId === tk.id);
+      const period = ev.find(e => e.key === ini.id + ':period'), due = ev.find(e => e.key === ini.id + ':due');
+      assert(period && period.from === '2026-03-01' && period.to === '2026-03-31' && period.fields.join() === 'start,end', 'period ' + JSON.stringify(period));
+      assert(due && due.from === '2026-03-25', 'due');
+      assert(!ev.some(e => e.recId === tk.id), 'tasks must not be on the calendar');
+      return !X.desiredEvents().some(e => /告知投稿/.test(e.title));
+    });
+    await t('Google連動', 'Google ToDo に送る内容（期限・完了・アプリのIDの目印）', () => {
+      const body = X.taskBody(S.get(tk.id));
+      return body.title === 'バナー作成' && body.due === '2026-03-10T00:00:00.000Z' && body.status === 'completed' && /サイズ3種/.test(body.notes) && body.notes.endsWith('mos:' + tk.id);
+    });
+    await t('Google連動', '毎日の予定メールの本文（期限切れ・今日・明日のタスク）', () => {
+      const today = new Date(); const ds = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      S.create('task', { title: '今日やること', due: ds(today), status: '未着手' });
+      S.create('task', { title: '遅れている作業', due: '2020-01-01', status: '進行中' });
+      const txt = X.digestText(['10:00 打ち合わせ']);
+      return /今日が期限のタスク（1件）[\s\S]*今日やること/.test(txt) && /期限切れのタスク[\s\S]*遅れている作業/.test(txt) && /10:00 打ち合わせ/.test(txt) && !/バナー作成/.test(txt);
+    });
+    await t('Google連動', '連動していないときは、Gmailページに「Googleと連動する」案内を出す（エラーにしない）', async () => {
+      assert(!X.enabled(), 'should be off');
+      location.hash = '#/mail'; await sleep(250);
+      const txt = document.getElementById('main').innerText;
+      return /Googleと連動する/.test(txt) && !/エラーが発生/.test(txt);
+    });
+    S.removeBiz(b.id);
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];
