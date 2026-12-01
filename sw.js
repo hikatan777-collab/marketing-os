@@ -2,7 +2,7 @@
    Strategy: network first (always the latest version when online), cache as fallback (offline).
    Only the app's own files are cached. User data lives in IndexedDB and is never touched here. */
 'use strict';
-const CACHE = 'marketing-os-v14'; // bump when files are added/removed
+const CACHE = 'marketing-os-v15'; // bump when files are added/removed
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/calendar.css',
   './js/core.js', './js/content.js', './js/calc.js', './js/schema.js', './js/components.js', './js/charts.js',

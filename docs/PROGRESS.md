@@ -7,7 +7,7 @@
 
 ## 現在の状態（2026-12-01 時点）
 - **公開中**：https://hikatan777-collab.github.io/marketing-os/ （最新の commit を GitHub Pages に反映済み）
-- **自動テスト**：99 / 99 成功（tests.html）
+- **自動テスト**：100 / 100 成功（tests.html）
 - **利用状況**：組織「lulu works 株式会社」、メンバー3人（管理者2・メンバー1）。招待制・Googleログイン本番
 - **動いている外部連携**：GitHub Pages、Firebase（Firestore・Auth、Spark）、Googleログイン、Googleドライブ同期（個人利用時）、Googleカレンダー・ToDo・Gmail（各自がオンにした場合）
 - **止めているもの**：インスタ自動取得（`js/instagram.js` の `IG.APP_ID` が空。Meta 開発者登録の SMS 認証が届かず未完了。認証できたら Meta アプリを作り APP_ID を設定し、`ig-callback.html` のURLをリダイレクトURIに登録）
@@ -17,6 +17,10 @@
 - **開発環境**：PC 共通の設定あり（D-21）。コミット前の機密チェック、公開ごとのタグ、スキル `/release` `/handoff` `/new-app`、点検役 `reviewer`
 
 ---
+
+## 追加（2026-12-02 第19回：販売価格・原価の内訳）
+- 商品・サービスと事業管理に「販売単位」と、販売価格・原価の内訳の表（品目・数量・単位・単価）を追加。合計が販売価格・原価に自動で入る（項目の種類 `lines`、`UI.linesInput` / `UI.linesTotal`）
+- テスト 99 → 100件
 
 ## 追加（2026-12-02 第18回：タスクとカレンダー・名前・業務アプリ風デザイン）
 - タスクに「予定日」（新規は今日）。アプリのカレンダーと Google カレンダー（チームでは自分の担当分）の両方に表示。タスク一覧にカレンダー表示を追加

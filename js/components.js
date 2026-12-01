@@ -159,6 +159,7 @@
     if (U.isBlank(v)) return h('span.muted', '—');
     switch (fd.type) {
       case 'number': return U.fmt(U.num(v));
+      case 'lines': { const t = UI.linesTotal(v); return t ? t.count + '項目・' + U.yen(t.total) : h('span.muted', '—'); }
       case 'member': return UI.person(v);
       case 'date': return UI.dateCell(v, { due: UI.DUE_KEYS.includes(fd.key), rec: r });
       case 'month': return h('span.date', UI.shortDate(v));
@@ -176,6 +177,43 @@
   };
 
   // ---------- Field inputs ----------
+  // Breakdown lines (内訳): [{name, qty, unit, unitPrice}] → amount = qty × unitPrice. Blank qty counts as 1; a line without a unit price is not counted
+  UI.lineAmount = (l) => { const p = U.num(l?.unitPrice); if (p == null) return null; const q = U.isBlank(l.qty) ? 1 : U.num(l.qty); return q == null ? null : q * p; };
+  UI.linesTotal = (lines) => {
+    const amounts = (Array.isArray(lines) ? lines : []).map(UI.lineAmount).filter(a => a != null);
+    return amounts.length ? { total: amounts.reduce((a, b) => a + b, 0), count: amounts.length } : null;
+  };
+  UI.linesInput = (value, set, fd = {}) => {
+    let rows = Array.isArray(value) ? U.clone(value) : [];
+    const wrap = h('div.lines');
+    const emit = () => { const clean = rows.filter(r => !U.isBlank(r.name) || !U.isBlank(r.qty) || !U.isBlank(r.unit) || !U.isBlank(r.unitPrice)); set(clean.length ? U.clone(clean) : null); };
+    const draw = () => {
+      wrap.innerHTML = '';
+      const total = h('b');
+      const showTotal = () => { const t = UI.linesTotal(rows); total.textContent = t ? U.yen(t.total) : '—'; };
+      const cell = (r, k, ph, opt = {}) => {
+        const el = h('input', { type: 'text', value: r[k] ?? '', placeholder: ph, 'aria-label': ph, inputmode: opt.num ? 'decimal' : null });
+        el.addEventListener('input', () => { const raw = el.value.trim(); r[k] = opt.num ? (raw === '' ? null : (U.num(raw) ?? raw)) : el.value; amt(); showTotal(); emit(); });
+        return el;
+      };
+      const amtEls = [];
+      const amt = () => amtEls.forEach(([r, el]) => { const a = UI.lineAmount(r); el.textContent = a == null ? '—' : U.yen(a); });
+      wrap.append(h('div.lines-head', h('span', '品目'), h('span', '数量'), h('span', '単位'), h('span', '単価（円）'), h('span', '金額'), h('span')));
+      rows.forEach((r, i) => {
+        const a = h('span.lines-amt');
+        amtEls.push([r, a]);
+        wrap.append(h('div.lines-row',
+          cell(r, 'name', fd.namePh || '品目（例：材料A）'), cell(r, 'qty', '数量', { num: true }), cell(r, 'unit', '単位（例：個・kg・時間）'), cell(r, 'unitPrice', '単価', { num: true }), a,
+          h('button.btn.sm.ghost', { type: 'button', 'aria-label': 'この行を消す', title: 'この行を消す', on: { click: () => { rows.splice(i, 1); emit(); draw(); } } }, '✕')));
+      });
+      amt(); showTotal();
+      wrap.append(h('div.lines-foot',
+        h('button.btn.sm', { type: 'button', on: { click: () => { rows.push({ name: '', qty: null, unit: '', unitPrice: null }); draw(); wrap.querySelector('.lines-row:last-of-type input')?.focus(); } } }, '＋ 行を追加'),
+        h('span', '合計 ', total)));
+    };
+    draw();
+    return wrap;
+  };
   UI.input = (fd, value, onChange) => {
     const set = (v) => onChange(v);
     switch (fd.type) {
@@ -194,6 +232,7 @@
       }
       case 'date': case 'month': case 'url': { const el = h('input', { type: fd.type, value: value || '', placeholder: fd.type === 'url' ? 'https://…' : null }); el.addEventListener('input', () => set(el.value)); return el; }
       case 'member': return M.Team ? M.Team.memberInput(value, set) : (() => { const el = h('input', { type: 'text', value: value || '' }); el.addEventListener('input', () => set(el.value)); return el; })();
+      case 'lines': return UI.linesInput(value, set, fd);
       case 'select': {
         const el = h('select', h('option', { value: '' }, '—'), fd.options.map(o => h('option', { value: o, selected: o === value }, fd.labels?.[o] || o)));
         el.addEventListener('change', () => set(el.value || null)); return el;
@@ -382,7 +421,7 @@
     let simple = !!(basicKeys && opts.simple);
     const sections = [];
     let sec = null, curGroup;
-    const computedEls = [];
+    const computedEls = [], inputsByKey = {};
     fields.forEach(fd => {
       if (!sec || fd.group !== curGroup) {
         curGroup = fd.group;
@@ -396,7 +435,16 @@
       if (fd.type === 'computed') {
         input = h('div', { style: { padding: '6px 0' } }); computedEls.push([fd, input]);
       } else {
-        input = UI.input(fdx, data[fd.key], (v) => { data[fd.key] = v; refreshComputed(); opts.onChange && opts.onChange(data); });
+        input = UI.input(fdx, data[fd.key], (v) => {
+          data[fd.key] = v;
+          // a breakdown (内訳) fills its total into the target field (e.g. costLines → cost)
+          if (fd.type === 'lines' && fd.target) {
+            const t = UI.linesTotal(v);
+            if (t) { data[fd.target] = t.total; const ti = inputsByKey[fd.target]?.querySelector('input'); if (ti) ti.value = t.total; }
+          }
+          refreshComputed(); opts.onChange && opts.onChange(data);
+        });
+        inputsByKey[fd.key] = input;
       }
       let body = input;
       if (fd.certainty && opts.certainty) {
@@ -404,7 +452,7 @@
         c.addEventListener('change', () => { data[fd.key + '__c'] = c.value; opts.onChange && opts.onChange(data); });
         body = h('div.field-row', input, c);
       }
-      const box = h('div.field' + (fd.full || ['links', 'files', 'ice', 'ab', 'multiselect'].includes(fd.type) ? '.full' : ''), label, body, fd.help ? h('div.help', fd.help) : null);
+      const box = h('div.field' + (fd.full || ['links', 'files', 'ice', 'ab', 'multiselect', 'lines'].includes(fd.type) ? '.full' : ''), label, body, fd.help ? h('div.help', fd.help) : null);
       sec.grid.appendChild(box); sec.items.push({ box, basic: isBasic(fd) });
     });
     // simple / full toggle

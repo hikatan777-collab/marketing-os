@@ -531,7 +531,7 @@
     segment: ['title', 'demo', 'needs', 'size', 'decision'],
     persona: ['title', 'basic', 'pains', 'desires', 'motive', 'barrier', 'quote'],
     strategyCandidate: ['title', 'status', 'detail', 'rationale', 'assumptions'],
-    product: ['title', 'concept', 'benefits', 'price', 'cost', 'varCost', 'priceRationale'],
+    product: ['title', 'concept', 'benefits', 'priceUnit', 'price', 'priceLines', 'cost', 'costLines', 'varCost', 'priceRationale'],
     channel: ['title', 'role', 'phase', 'budget', 'kpi'],
     appeal: ['title', 'pain', 'axis', 'copy', 'benefit', 'rtb', 'cta'],
     content: ['title', 'medium', 'status', 'publishDate', 'copy', 'structure', 'result'],

@@ -92,6 +92,11 @@
     const fv = fit && JSON.parse(fit.json).doc._versions;
     return fit && CL.byteSize(fit.json) <= 900000 && fv.length < 30 && fv[0].v === 0 && CL.fitItem(big) === null && CL.fitItem(small) === small;
   });
+  await t('その他', '原価・販売価格の内訳（数量×単価の合計、数量空欄は1、単価なしは数えない）', () => {
+    const L = [{ name: '材料A', qty: 0.5, unit: 'kg', unitPrice: 1200 }, { name: '包装材', qty: '', unit: '枚', unitPrice: 30 }, { name: '作業', qty: 0.5, unit: '時間', unitPrice: 2000 }, { name: 'メモだけ', qty: 3 }];
+    const t1 = M.UI.linesTotal(L);
+    return t1.total === 1630 && t1.count === 3 && M.UI.linesTotal([]) === null && M.UI.linesTotal(null) === null && M.UI.lineAmount({ qty: 'x', unitPrice: 100 }) === null;
+  });
   await t('カレンダー', 'タスクは予定日に表示（空欄なら期限の日、期限が別の日なら⏰も）', () => {
     const ev = M.taskEvents([{ id: 'a', data: { title: 'A', date: '2026-04-01', due: '2026-04-05', status: '未着手' } }, { id: 'b', data: { title: 'B', due: '2026-04-07', status: '完了' } }, { id: 'c', data: { title: 'C' } }]);
     const a = ev.filter(e => e.id === 'a').map(e => e.date).sort().join(), b = ev.filter(e => e.id === 'b');
