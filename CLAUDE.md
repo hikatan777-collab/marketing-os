@@ -37,7 +37,8 @@
 | 開発手順・環境・テスト件数 | docs/DEV_RULES.md、この CLAUDE.md のテスト件数 |
 | 公開手順・外部サービスの設定 | docs/OPERATIONS.md |
 | 利用者向けの概要 | README.md、これまでの開発内容.md |
-- 資料の更新もコードと同じコミットに含め、`git push` まで行う（公開手順は docs/DEV_RULES.md の5）
+- 資料の更新もコードと同じコミットに含め、`git push` とタグ付けまで行う（公開手順は docs/DEV_RULES.md の5、スキル `/release`）
+- PC 共通のルール・スキル・機密チェックは `C:\Users\hikat\.claude\` と Git の共通設定にある（D-21）。このリポジトリ固有のことだけをここに書く
 - 作業の途中で区切る場合は、docs/PROGRESS.md の「やりかけの作業」に、次に何をするかを書いておく
 
 ## 4. 資料の一覧

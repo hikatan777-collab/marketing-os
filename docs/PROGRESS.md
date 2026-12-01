@@ -12,10 +12,16 @@
 - **動いている外部連携**：GitHub Pages、Firebase（Firestore・Auth、Spark）、Googleログイン、Googleドライブ同期（個人利用時）、Googleカレンダー・ToDo・Gmail（各自がオンにした場合）
 - **止めているもの**：インスタ自動取得（`js/instagram.js` の `IG.APP_ID` が空。Meta 開発者登録の SMS 認証が届かず未完了。認証できたら Meta アプリを作り APP_ID を設定し、`ig-callback.html` のURLをリダイレクトURIに登録）
 - **未実装の候補**：Googleマップ自動取得（Places API・請求先登録が必要）、GA4・サーチコンソール・広告の自動取り込み、週次・月次レポート
-- **やりかけの作業**：なし
+- **やりかけの作業**：なし（gh のログイン `gh auth login` は利用者が実行する）
 - **注意**：本物の組織データでの動作確認は最小限に。確認用データは必ず消す（docs/DEV_RULES.md）
+- **開発環境**：PC 共通の設定あり（D-21）。コミット前の機密チェック、公開ごとのタグ、スキル `/release` `/handoff` `/new-app`、点検役 `reviewer`
 
 ---
+
+## 追加（2026-12-01 第16回：開発環境の整備）
+- PC 共通（`C:\Users\hikat\.claude\`）：日本語、自動圧縮60%、操作権限（見るだけは自動／push・削除・インストールは確認／機密ファイルは禁止）、ステータスライン（モデル・会話の使用率・Git の状態）、圧縮前に重要事項を要約へ残す Hook、共通 CLAUDE.md、スキル3つ、サブエージェント reviewer
+- Git 共通：名前と非公開用メール、共通の除外リスト（`.gitignore_global`）、コミット前の機密チェック（`.git-hooks/pre-commit`。APIキー・秘密鍵・トークン・メールを検出して止める）。GitHub CLI（gh）をインストール
+- このリポジトリ：公開のまま（D-20）、公開ごとにタグ（DEV_RULES 5）、画面を触るときだけ読むルール `.claude/rules/design.md`（`.claude/` は公開しない）
 
 ## 追加（2026-12-01 第15回：資料の整理）
 - 資料を docs/ に整理：SPEC（仕様）、PRINCIPLES（設計思想）、DESIGN_RULES（デザイン）、DEV_RULES（開発ルール）、ARCHITECTURE（構成とデータ）、MARKETING_LOGIC（計算ロジック、顧客・財務・ベンチマークを追記）、DECISIONS（決定事項 D-01〜D-19）、OPERATIONS（公開・運用、旧 PUBLISH.md）、PROGRESS（本書）

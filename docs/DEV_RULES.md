@@ -43,9 +43,14 @@
 ## 5. 公開（GitHub Pages）
 1. テスト全件成功・画面確認
 2. **個人情報チェック**：コミット前に `git diff --cached` に `@gmail.com` などのメールアドレスが無いことを確認（リポジトリは公開）
-3. `git add -A` → `git commit -m "日本語の要約"` → `git push`
-4. `https://hikatan777-collab.github.io/marketing-os/...` が更新されたか確認（1〜2分）
-5. 利用者の端末は、アプリを開き直すと新しい版に切り替わる（サービスワーカーが毎回更新確認、切り替え時に1回自動で読み込み直す）
+   - PC 共通の自動チェック（`C:\Users\hikat\.git-hooks\pre-commit`）が、APIキー・秘密鍵・トークン・メールアドレスを含むコミットを止める。問題ない行は行末に `secret-scan:allow` と書くと対象外
+3. `git add -A` → `git commit -m "日本語の要約"` → `git push`（push は毎回利用者の確認が出る設定）
+4. **タグ（復元の目印）**：`git tag -a v年.月.日 -m "公開：内容"` → `git push origin <タグ名>`（同じ日の2回目以降は `-2` を付ける）
+5. `https://hikatan777-collab.github.io/marketing-os/...` が更新されたか確認（1〜2分）
+6. 利用者の端末は、アプリを開き直すと新しい版に切り替わる（サービスワーカーが毎回更新確認、切り替え時に1回自動で読み込み直す）
+- 手順は PC 共通のスキル `/release` にまとめてある
+- **不具合で戻したいとき**：`git revert <記録のID>`（打ち消しの記録を足す。安全）。どの公開版かは `git log --oneline --decorate` のタグで確認。`git reset --hard`・強制 push は利用者の承認を得たときだけ
+- リポジトリは **公開のまま**（無料プランでは非公開リポジトリから GitHub Pages を出せないため。D-20）
 
 ## 6. 外部サービスの操作
 - Google Cloud（プロジェクト marketing-os-sync）・Firebase コンソール・Meta などの設定変更は、アプリ内ブラウザで行える。**規約への同意・本人確認（電話番号・カード）・ログイン・課金に関わる操作は利用者に頼む**
