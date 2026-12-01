@@ -88,9 +88,10 @@
     el.append(...[
       h('button.btn.ghost.icon-btn.menu-btn', { 'aria-label': 'メニュー', on: { click: () => document.getElementById('sidebar').classList.toggle('open') } }, '☰'),
       h('button.btn.ghost.icon-btn.collapse-btn', { title: 'サイドバーの開閉', 'aria-label': 'サイドバーの開閉', on: { click: () => { S.setSetting('navCollapsed', !S.settings().navCollapsed); M.applyTheme(); } } }, '⇤'),
-      sel, mode ? UI.badge(mode === 'operate' ? '運用改善モード' : '戦略構築モード', 'info') : null,
+      sel, mode ? h('span.topbar-mode', UI.badge(mode === 'operate' ? '運用改善モード' : '戦略構築モード', 'info')) : null,
       h('span.spacer'), search, status, M.Sync?.topbarButton(),
-      h('button.btn.sm', { title: '用語をすぐに調べる', on: { click: () => glossaryQuick() } }, '📖 用語'),
+      // on phones only the 📖 icon shows (css: .topbar .gl-label), so the bar takes less room
+      h('button.btn.sm.gl-btn', { title: '用語をすぐに調べる', 'aria-label': '用語集', on: { click: () => glossaryQuick() } }, '📖', h('span.gl-label', ' 用語')),
       bell, prof].filter(Boolean));
     updateSaveStatus();
   }
@@ -109,6 +110,7 @@
     const s = S.saveStatus();
     el.textContent = s === 'saving' || s === 'pending' ? '保存中…' : s === 'error' ? '⚠ 保存エラー' : '✓ 保存済み';
     el.style.color = s === 'error' ? 'var(--bad)' : '';
+    el.classList.toggle('err', s === 'error'); // phones hide the label except when saving failed
   }
 
   function globalSearch(q) {
@@ -139,7 +141,12 @@
       else view = h('div.card', UI.empty('ページが見つかりません。', 'ホームへ', () => M.go('#/home')));
     } catch (e) {
       console.error(e);
-      view = h('div.card', h('h2', '表示中にエラーが発生しました'), h('pre.small', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || e)), h('p.small', 'データは保存されています。設定からバックアップを取得し、再読み込みしてください。'));
+      view = h('div.card', h('h2', '表示中にエラーが発生しました'), // tests.js looks for this heading
+
+        h('p', '入力済みのデータは保存されています。ページを再読み込みするか、別のページを開いてからもう一度お試しください。'),
+        h('div.row', h('button.btn.primary', { on: { click: () => location.reload() } }, '再読み込み'), h('a.btn', { href: '#/home' }, 'ホームへ')),
+        h('p.small.muted', { style: { marginTop: '10px' } }, '何度も起きる場合は、設定からバックアップを保存し、下の「詳しい情報」を管理者に伝えてください。'),
+        h('details.small', h('summary', '詳しい情報（管理者向け）'), h('pre.small', { style: { whiteSpace: 'pre-wrap' } }, String(e && e.stack || e))));
     }
     const top = flowBar(name, 'top'), bottom = flowBar(name, 'bottom');
     // accounts that logged in before team sharing existed: one Google sign-in to check for an organization
@@ -230,7 +237,22 @@
     new MutationObserver(showFab).observe(sb, { attributes: true, attributeFilter: ['class'] });
   })();
 
-  window.addEventListener('hashchange', () => { document.querySelector('.modal-back')?.remove(); M.render(); });
+  // Moving to another page closes open dialogs. If an edit form in one has unsaved input, ask first;
+  // "入力に戻る" puts the previous address back with replaceState (this does not fire hashchange, so no loop).
+  let shownHash = location.hash, hashAsking = false;
+  window.addEventListener('hashchange', async () => {
+    if (hashAsking) return;
+    const backs = [...document.querySelectorAll('.modal-back')];
+    if (backs.length && M.formDirty && backs.some(b => M.formDirty(b))) {
+      hashAsking = true;
+      let ok = false;
+      try { ok = await M.confirm('入力した内容が保存されていません。移動しますか？', '移動する', true, '入力に戻る'); } finally { hashAsking = false; }
+      if (!ok) { history.replaceState(history.state, '', shownHash || (location.pathname + location.search)); return; }
+    }
+    document.querySelectorAll('.modal-back').forEach(b => b.remove());
+    shownHash = location.hash;
+    M.render();
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus(); }
   });

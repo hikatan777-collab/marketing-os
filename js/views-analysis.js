@@ -136,7 +136,7 @@
                     const r = S.create('strategyCandidate', { title: st.text.split('\n')[0].slice(0, 60), origin: 'クロスSWOT', sourceDoc: 'crossswot', status: '検討中', detail: st.text, rationale: label + '\n' + src.map(x => '・' + x.text).join('\n'), evidence: [...new Set(src.flatMap(x => x.cites || []))] });
                     st.candidateId = r.id; save(); M.toast('戦略候補に登録しました'); draw();
                   } } }, '→ 戦略候補にする'),
-                h('button.btn.sm.ghost', { on: { click: () => { doc[q].splice(i, 1); save(); draw(); } } }, '削除'))));
+                UI.delBtn(() => st.text || 'この組み合わせ', () => { const k = doc[q].indexOf(st); if (k >= 0) doc[q].splice(k, 1); save(); draw(); }, { skip: () => U.isBlank(st.text) && !st.a.length && !st.b.length }))));
           });
           list.appendChild(h('button.btn.sm', { on: { click: () => { doc[q].push({ id: U.uid('cs_'), a: [], b: [], text: '' }); save(); draw(); } } }, '＋ 組み合わせを追加'));
         };
@@ -160,7 +160,7 @@
             const v = M.Calc.vrio(res);
             return h('tr', h('td', { style: { minWidth: '180px' } }, nm, h('div.cite', (res.cites || []).map(id => h('span', UI.recordLink(id), ' ')))), h('td', yn(res, 'v')), h('td', yn(res, 'r')), h('td', yn(res, 'i')), h('td', yn(res, 'o')),
               h('td', UI.badge(v.label, v.cls)), h('td', { style: { minWidth: '200px' } }, why),
-              h('td', h('div.col', h('button.btn.sm', { on: { click: async () => { const r = await UI.pickRecords(['r-company', 'r-competitor', 'r-review'], res.cites || []); if (r) { res.cites = r; save(); draw(); } } } }, '📎引用'), h('button.btn.sm.ghost', { on: { click: () => { doc.resources.splice(i, 1); save(); draw(); } } }, '削除'))));
+              h('td', h('div.col', h('button.btn.sm', { on: { click: async () => { const r = await UI.pickRecords(['r-company', 'r-competitor', 'r-review'], res.cites || []); if (r) { res.cites = r; save(); draw(); } } } }, '📎引用'), UI.delBtn(() => res.name, () => { const k = doc.resources.indexOf(res); if (k >= 0) doc.resources.splice(k, 1); save(); draw(); }, { skip: () => U.isBlank(res.name) && U.isBlank(res.why) && !(res.cites || []).length }))));
           })))),
           doc.resources.some(r => r.name) ? h('div', { style: { marginTop: '12px' } }, h('h3', '判定の内訳'), M.Charts.hbar(['持続的な競争優位', '未活用の競争優位', '一時的な競争優位', '競争均衡', '競争劣位'].map((l, i) => ({ label: l, value: doc.resources.filter(r => r.name && M.Calc.vrio(r).label === l).length, color: ['#258579', '#D97706', '#276FD6', '#94A3B8', '#DC2626'][i] })), { fmt: v => v + '件' })) : null,
           h('div.row', { style: { marginTop: '8px' } }, h('button.btn', { on: { click: () => { doc.resources.push({ name: '', v: '', r: '', i: '', o: '', cites: [] }); save(); draw(); } } }, '＋ 経営資源を追加'),
@@ -201,7 +201,7 @@
               h('button.btn.sm', { on: { click: async () => { const x = await UI.pickRecords(['r-customer', 'r-review', 'r-sns', 'r-search'], r.cites || []); if (x) { r.cites = x; save(); draw(); } } } }, '📎根拠を引用'),
               h('button.btn.sm', { on: { click: () => UI.recordDrawer('appeal', null, { title: U.truncate(r.insight || 'インサイトからの訴求', 40), pain: r.fact, hook: r.insight, benefit: r.implication, evidence: r.cites || [] }) } }, '→ 訴求設計を作成'),
               h('button.btn.sm', { on: { click: () => UI.recordDrawer('knowledge', null, { title: U.truncate(r.insight || '顧客インサイト', 50), category: '顧客インサイト', body: '事実：' + (r.fact || '') + '\nインサイト：' + (r.insight || '') + '\n示唆：' + (r.implication || '') }) } }, 'ナレッジに保存'),
-              h('button.btn.sm.ghost', { on: { click: () => { doc.rows.splice(i, 1); save(); draw(); } } }, '削除'))));
+              UI.delBtn(() => r.insight || r.fact || 'このインサイト', () => { const k = doc.rows.indexOf(r); if (k >= 0) doc.rows.splice(k, 1); save(); draw(); }, { skip: () => U.isBlank(r.fact) && U.isBlank(r.insight) && U.isBlank(r.implication) && !(r.cites || []).length }))));
         });
         wrap.appendChild(h('button.btn', { on: { click: () => { doc.rows.push({ fact: '', insight: '', implication: '', cites: [] }); save(); draw(); } } }, '＋ インサイトを追加'));
       };

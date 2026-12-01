@@ -90,7 +90,7 @@
         return h('th', h('div.row', { style: { flexWrap: 'nowrap' } }, nm,
           h('button.btn.sm.ghost', { title: '左へ', on: { click: () => { if (i > 0) { [doc.stages[i - 1], doc.stages[i]] = [doc.stages[i], doc.stages[i - 1]]; save(); M.render(); } } } }, '◀'),
           h('button.btn.sm.ghost', { title: '右へ', on: { click: () => { if (i < doc.stages.length - 1) { [doc.stages[i + 1], doc.stages[i]] = [doc.stages[i], doc.stages[i + 1]]; save(); M.render(); } } } }, '▶'),
-          h('button.btn.sm.ghost', { title: '削除', on: { click: async () => { if (await M.confirm('ステージ「' + st.name + '」を削除しますか？')) { doc.stages.splice(i, 1); S.saveDoc('journey', doc); M.render(); } } } }, '✕')));
+          UI.delBtn(() => st.name, () => { const k = doc.stages.indexOf(st); if (k >= 0) doc.stages.splice(k, 1); S.saveDoc('journey', doc); M.render(); }, { note: 'このステージに書いた内容もすべて消えます。' })));
       }))),
       h('tbody',
         h('tr', h('th.rowh', '感情の起伏'), doc.stages.map(st => { const s = h('select', { style: { width: 'auto' } }, h('option', { value: '' }, '—'), emo.map((e, i) => h('option', { value: i + 1, selected: U.num(st.mood) === i + 1 }, e + ' ' + (i + 1)))); s.addEventListener('change', () => { st.mood = s.value ? Number(s.value) : null; save(); }); return h('td', s); })),
@@ -133,7 +133,7 @@
         return h('tr', h('td', ni('name')), h('td', ni('target', '目標人数')), h('td', ni('actual', '実績人数')),
           h('td.num', conv == null ? '—' : U.pct(conv)), h('td.num', conv == null ? '—' : U.pct(100 - conv)), h('td.num', tconv == null ? '—' : U.pct(tconv)),
           h('td.num', gap == null ? '—' : h('span', { style: { color: gap < 0 ? 'var(--bad)' : 'var(--ok)' } }, (gap > 0 ? '+' : '') + gap.toFixed(1) + 'pt')),
-          h('td', ni('measure', '対応施策')), h('td', h('button.btn.sm.ghost', { on: { click: () => { doc.stages.splice(i, 1); save(); M.render(); } } }, '✕')));
+          h('td', ni('measure', '対応施策')), h('td', UI.delBtn(() => s.name || 'このステージ', () => { const k = doc.stages.indexOf(s); if (k >= 0) doc.stages.splice(k, 1); save(); M.render(); })));
       });
       tableBox.appendChild(h('div', h('div.table-wrap', h('table.tbl', h('thead', h('tr', ['ステージ', '目標人数', '実績人数', '転換率', '離脱率', '目標転換率', '目標との差', '対応施策', ''].map(x => h('th', x)))), h('tbody', rows))),
         worst && worst.gap < 0 ? h('div.sugg.bad', { style: { marginTop: '10px' } }, 'ボトルネック候補：「' + worst.name + '」の転換率が目標を ' + Math.abs(worst.gap).toFixed(1) + 'pt 下回っています。',

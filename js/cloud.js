@@ -30,12 +30,15 @@
   C.signedIn = () => { const a = readAuth(); return !!(a && a.refreshToken && low(a.email) === me()); };
   // exchange a Google access token (from the app's Google login) for a Firebase login
   C.signIn = async (googleToken) => {
-    const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + API_KEY, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ postBody: 'access_token=' + encodeURIComponent(googleToken) + '&providerId=google.com', requestUri: location.origin + location.pathname, returnSecureToken: true, returnIdpCredential: true }),
-    });
+    let r;
+    try {
+      r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + API_KEY, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ postBody: 'access_token=' + encodeURIComponent(googleToken) + '&providerId=google.com', requestUri: location.origin + location.pathname, returnSecureToken: true, returnIdpCredential: true }),
+      });
+    } catch (e) { throw err('インターネットに接続できません', { offline: true }); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw err('チーム共有へのログインに失敗しました（' + (j.error?.message || r.status) + '）');
+    if (!r.ok) throw err('チーム共有へのログインに失敗しました（' + (j.error?.message || r.status) + '）', r.status === 400 || r.status === 401 ? { auth: true, status: r.status } : { status: r.status, temp: true });
     const a = { idToken: j.idToken, refreshToken: j.refreshToken, exp: Date.now() + (Number(j.expiresIn) || 3600) * 1000, email: low(j.email) };
     saveAuth(a); return a;
   };
@@ -49,7 +52,9 @@
       try { r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + API_KEY, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(a.refreshToken) }); }
       catch (e) { throw err('インターネットに接続できません', { offline: true }); }
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { C.clearAuth(); throw err('チーム共有へのログインの有効期限が切れました', { auth: true }); }
+      // only a rejected login (400 / 401: expired or revoked) is forgotten; a server or network hiccup keeps it for the next try
+      if (r.status === 400 || r.status === 401) { C.clearAuth(); throw err('チーム共有へのログインの有効期限が切れました', { auth: true }); }
+      if (!r.ok) throw err('チーム共有のサーバーと通信できませんでした（' + r.status + '）', { status: r.status, temp: true });
       const n = { idToken: j.id_token, refreshToken: j.refresh_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000, email: a.email };
       saveAuth(n); return n.idToken;
     })().finally(() => { refreshing = null; });
@@ -72,11 +77,15 @@
     try { r = await fetch((path.startsWith('http') ? path : DOCS + path), Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, opt.headers || {}) })); }
     catch (e) { throw err('インターネットに接続できません', { offline: true }); }
     if (r.status === 404 && (!opt.method || opt.method === 'GET')) return null;
-    if (r.status === 401) { C.clearAuth(); throw err('チーム共有へのログインの有効期限が切れました', { auth: true }); }
+    if (r.status === 401) {
+      // the short-lived pass was refused: get a new one once; only if that is refused too, sign in again
+      if (!opt._retried) { const a = readAuth(); if (a) saveAuth(Object.assign({}, a, { exp: 0 })); return fs(path, Object.assign({}, opt, { _retried: true })); }
+      C.clearAuth(); throw err('チーム共有へのログインの有効期限が切れました', { auth: true });
+    }
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
       const m = j.error?.message || String(r.status);
-      throw err(r.status === 403 ? 'このデータを見る権限がありません（組織のメンバーではない可能性があります）' : 'チーム共有のデータベースとの通信に失敗しました（' + m + '）', { status: r.status });
+      throw err(r.status === 403 ? 'このデータを見る権限がありません（組織のメンバーではない可能性があります）' : 'チーム共有のデータベースとの通信に失敗しました（' + m + '）', { status: r.status, temp: r.status >= 500 || r.status === 429 });
     }
     return r.status === 204 ? null : r.json();
   }
@@ -102,13 +111,9 @@
     if (!mem) return null;
     return { orgId, name: C.dec(org.fields).name, role: C.dec(mem.fields).role };
   };
-  C.createOrg = async (name) => {
-    const orgId = 'org_' + U.uid().replace(/[^a-z0-9]/gi, '');
-    await setDoc('/orgs/' + orgId, { name, createdBy: me(), createdAt: U.now() }, { mustNotExist: true });
-    await setDoc('/orgs/' + orgId + '/members/' + encodeURIComponent(me()), { role: 'admin', email: me(), name: M.Auth?.current()?.name || '', addedBy: me(), addedAt: U.now() });
-    await setDoc('/users/' + encodeURIComponent(me()), { orgId });
-    return { orgId, name, role: 'admin' };
-  };
+  // invite only: new organizations cannot be made from the app (the security rules refuse it too)
+  const NO_NEW_ORG = '新しい組織は作れません。使うには、組織の管理者に、あなたのGmailアドレスでの招待を依頼してください。';
+  C.createOrg = async () => { throw err(NO_NEW_ORG); };
   C.members = async () => {
     const out = []; let page = '';
     do {
@@ -121,9 +126,14 @@
   C.addMember = async (email, role = 'member') => {
     email = low(email);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw err('メールアドレスの形式が正しくありません');
-    const o = cfg().orgId;
-    await setDoc('/orgs/' + o + '/members/' + encodeURIComponent(email), { role, email, addedBy: me(), addedAt: U.now() });
-    await setDoc('/users/' + encodeURIComponent(email), { orgId: o });
+    const o = cfg().orgId, mpath = '/orgs/' + o + '/members/' + encodeURIComponent(email);
+    const existed = await fs(mpath).then((d) => !!d, () => true); // GET returns null when missing; unsure -> treat as existing (never delete it)
+    await setDoc(mpath, { role, email, addedBy: me(), addedAt: U.now() });
+    await setDoc('/users/' + encodeURIComponent(email), { orgId: o }).catch(async (e) => {
+      if (e.status !== 403) throw e;
+      if (!existed) await fs(mpath, { method: 'DELETE' }).catch(() => { }); // undo the half-made addition (only if we created it)
+      throw err('この人は、すでに別の組織に登録されているため追加できませんでした（その組織の管理者に外してもらう必要があります）');
+    });
   };
   C.setRole = (email, role) => setDoc('/orgs/' + cfg().orgId + '/members/' + encodeURIComponent(low(email)), { role, email: low(email), addedBy: me(), addedAt: U.now() });
   C.removeMember = async (email) => {
@@ -135,13 +145,32 @@
   // ================= state <-> items (pure; used by tests) =================
   // item = { id, kind: 'biz'|'rec'|'doc'|'del', json, updatedAt, updatedBy }
   const docItemId = (bizId, key) => 'doc__' + bizId + '__' + key;
-  C.toItems = (st) => {
-    const out = [];
-    (st.businesses || []).forEach(b => out.push({ id: b.id, kind: 'biz', json: JSON.stringify(b), updatedAt: b.updatedAt || '', updatedBy: b.updatedBy || '' }));
-    (st.records || []).forEach(r => out.push({ id: r.id, kind: 'rec', json: JSON.stringify(r), updatedAt: r.updatedAt || '', updatedBy: r.updatedBy || '' }));
-    Object.entries(st.docs || {}).forEach(([b, set]) => Object.entries(set || {}).forEach(([k, d]) => { if (d && d._updatedAt) out.push({ id: docItemId(b, k), kind: 'doc', json: JSON.stringify({ bizId: b, key: k, doc: d }), updatedAt: d._updatedAt, updatedBy: d._updatedBy || '' }); }));
-    Object.entries(st.tombstones || {}).forEach(([id, at]) => out.push({ id, kind: 'del', json: '', updatedAt: at, updatedBy: '' }));
+  // privateIds: data this device kept to itself when joining (「共有しない」). Records / sheets of such a business stay private too
+  C.toItems = (st, privateIds) => {
+    const out = [], P = new Set(privateIds || []);
+    const hide = (id, bizId) => P.size > 0 && (P.has(id) || (bizId != null && P.has(bizId)));
+    (st.businesses || []).forEach(b => { if (!hide(b.id)) out.push({ id: b.id, kind: 'biz', json: JSON.stringify(b), updatedAt: b.updatedAt || '', updatedBy: b.updatedBy || '' }); });
+    (st.records || []).forEach(r => { if (!hide(r.id, r.bizId)) out.push({ id: r.id, kind: 'rec', json: JSON.stringify(r), updatedAt: r.updatedAt || '', updatedBy: r.updatedBy || '' }); });
+    Object.entries(st.docs || {}).forEach(([b, set]) => Object.entries(set || {}).forEach(([k, d]) => { if (d && d._updatedAt && !hide(docItemId(b, k), b)) out.push({ id: docItemId(b, k), kind: 'doc', json: JSON.stringify({ bizId: b, key: k, doc: d }), updatedAt: d._updatedAt, updatedBy: d._updatedBy || '' }); }));
+    Object.entries(st.tombstones || {}).forEach(([id, at]) => { if (!hide(id)) out.push({ id, kind: 'del', json: '', updatedAt: at, updatedBy: '' }); });
     return out;
+  };
+  // everything on this device at the moment (used for 「共有しない」)
+  C.localIds = (st) => [...(st.businesses || []).map(b => b.id), ...(st.records || []).map(r => r.id),
+    ...Object.entries(st.docs || {}).flatMap(([b, set]) => Object.keys(set || {}).map(k => docItemId(b, k))), ...Object.keys(st.tombstones || {})];
+  // a Firestore document holds about 1MB: drop the oldest saved versions / change history of the organization's copy until it fits; null = still too large
+  const MAX_ITEM = 900000;
+  C.byteSize = (s) => new TextEncoder().encode(String(s || '')).length;
+  C.fitItem = (it, max = MAX_ITEM) => {
+    if (!it.json || it.json.length * 3 <= max || C.byteSize(it.json) <= max) return it;
+    let o; try { o = JSON.parse(it.json); } catch (e) { return null; }
+    const list = it.kind === 'doc' ? o.doc && o.doc._versions : it.kind === 'rec' ? o.history : null; // newest first
+    while (Array.isArray(list) && list.length) {
+      list.pop();
+      const json = JSON.stringify(o);
+      if (C.byteSize(json) <= max) return Object.assign({}, it, { json });
+    }
+    return null;
   };
   C.fromItems = (items) => {
     const st = { businesses: [], records: [], docs: {}, activity: [], tombstones: {} };
@@ -193,40 +222,73 @@
   // ================= sync =================
   const seen = {}; // id -> updatedAt last received from the team (do not send it back)
   let running = null, again = false, applying = false;
+  let lastHash = null; // the shared data as of the last sync (a save that changed only settings must not start another sync)
+  const shared = () => C.toItems(S.syncData(), cfg().privateIds);
+  C.forget = () => { Object.keys(seen).forEach(k => delete seen[k]); lastHash = null; }; // after 「すべて削除」 / restoring a backup
+  const PAGE = 300;
   async function pull() {
     const org = cfg().orgId;
-    let since = cfg().lastPull || '1970-01-01T00:00:00Z';
+    const since = cfg().lastPull || '1970-01-01T00:00:00Z';
     const margin = new Date(Math.max(0, new Date(since).getTime() - 5000)).toISOString();
-    const items = []; let cursor = margin, maxSeen = since;
+    // one commit gives up to 200 documents the same syncAt: page with the cursor (syncAt, document name), not with syncAt alone
+    const items = []; let maxSeen = since, after = null;
     for (let guard = 0; guard < 200; guard++) {
-      const res = await fs('/orgs/' + org + ':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: {
+      const q = {
         from: [{ collectionId: 'items' }],
-        where: { fieldFilter: { field: { fieldPath: 'syncAt' }, op: 'GREATER_THAN', value: { timestampValue: cursor } } },
-        orderBy: [{ field: { fieldPath: 'syncAt' }, direction: 'ASCENDING' }], limit: 300 } }) });
+        where: { fieldFilter: { field: { fieldPath: 'syncAt' }, op: 'GREATER_THAN', value: { timestampValue: margin } } },
+        orderBy: [{ field: { fieldPath: 'syncAt' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }], limit: PAGE };
+      if (after) q.startAt = { values: [{ timestampValue: after[0] }, { referenceValue: after[1] }], before: false }; // = start after the last one received
+      const res = await fs('/orgs/' + org + ':runQuery', { method: 'POST', body: JSON.stringify({ structuredQuery: q }) });
       const docs = (res || []).map(x => x.document).filter(Boolean);
-      for (const d of docs) { const f = C.dec(d.fields); items.push({ id: decodeURIComponent(d.name.split('/').pop()), kind: f.kind, json: f.json, updatedAt: f.updatedAt, updatedBy: f.updatedBy }); if (f.syncAt > maxSeen) maxSeen = f.syncAt; cursor = f.syncAt; }
-      if (docs.length < 300) break;
+      for (const d of docs) {
+        const f = C.dec(d.fields);
+        items.push({ id: decodeURIComponent(d.name.split('/').pop()), kind: f.kind, json: f.json, updatedAt: f.updatedAt, updatedBy: f.updatedBy });
+        if (Date.parse(f.syncAt) > Date.parse(maxSeen)) maxSeen = f.syncAt;
+        after = [f.syncAt, d.name];
+      }
+      if (docs.length < PAGE) break;
     }
     return { items, maxSeen };
   }
+  const tooBig = new Set(); // told once per item
+  const itemLabel = (it) => { try { const o = JSON.parse(it.json); return it.kind === 'doc' ? (M.DOC_LABELS?.[o.key] || o.key) : it.kind === 'biz' ? (o.data?.name || '事業') : S.titleOf(o); } catch (e) { return it.id; } };
   async function push(items) {
     const org = cfg().orgId;
-    for (let i = 0; i < items.length; i += 200) {
-      const batch = items.slice(i, i + 200);
+    const ok = [];
+    items.forEach(it => {
+      const f = C.fitItem(it);
+      if (f) ok.push(f);
+      else if (!tooBig.has(it.id)) { tooBig.add(it.id); M.toast('「' + itemLabel(it) + '」はデータが大きすぎるため、組織に共有できませんでした（この端末には残っています）', 8000); }
+    });
+    // up to 200 documents and about 8MB per request
+    let batch = [], size = 0;
+    const send = async () => {
+      if (!batch.length) return;
       await commit(batch.map(it => ({
         update: { name: docName('/orgs/' + org + '/items/' + encodeURIComponent(it.id)), fields: C.enc({ kind: it.kind, json: it.json, updatedAt: it.updatedAt, updatedBy: it.updatedBy || me(), deleted: it.kind === 'del' }) },
         updateTransforms: [{ fieldPath: 'syncAt', setToServerValue: 'REQUEST_TIME' }],
       })));
+      batch = []; size = 0;
+    };
+    for (const it of ok) {
+      const n = it.json.length * 3 < 100000 ? it.json.length * 3 : C.byteSize(it.json);
+      if (batch.length >= 200 || (batch.length && size + n > 8000000)) await send();
+      batch.push(it); size += n;
     }
+    await send();
   }
   async function syncOnce() {
     if (!(await C.ensureAuth())) { setStatus('needAuth', 'チーム共有へのログインが必要です（右上の「☁」を押してください）'); return; }
     setStatus('syncing');
     await S.flush();
+    lastHash = M.Sync.hash(shared()); // if this attempt fails, unchanged data does not retry on every save (every 20 seconds / back online instead)
     // 1) receive the team's changes
     const { items, maxSeen } = await pull();
     let changed = false;
     if (items.length) {
+      // what the organization already has is not private (e.g. this device was in the organization before)
+      const priv = cfg().privateIds;
+      if (priv && priv.length) { const there = new Set(items.map(it => it.id)); const keep = priv.filter(id => !there.has(id)); if (keep.length !== priv.length) setCfg({ privateIds: keep }); }
       items.forEach(it => { seen[it.id] = it.updatedAt; });
       const now = S.syncData();
       const merged = M.Sync.merge(now, C.fromItems(items));
@@ -234,8 +296,10 @@
     }
     // 2) send this device's changes
     const started = U.now();
-    const pend = C.pending(C.toItems(S.syncData()), cfg().lastPush, seen);
+    const all = shared();
+    const pend = C.pending(all, cfg().lastPush, seen);
     if (pend.length) { await push(pend); pend.forEach(it => { seen[it.id] = it.updatedAt; }); }
+    lastHash = M.Sync.hash(all);
     setCfg({ lastPull: maxSeen, lastPush: pend.length ? started : (cfg().lastPush || started), lastSync: U.now() });
     // 3) attachments
     await syncFiles(S.syncData()).catch(e => console.warn('files', e));
@@ -272,8 +336,13 @@
   let pendingRender = false;
   document.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (pendingRender && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !document.querySelector('.modal-back')) { pendingRender = false; M.render(); } }, 80));
 
-  // automatic: soon after a save, when the screen comes back, every 20 seconds while open
-  const soon = U.debounce(() => { if (C.enabled() && !applying) C.sync(); }, 2000);
+  // automatic: soon after a save that changed the shared data, when the screen comes back, every 20 seconds while open
+  // (the sync itself saves settings such as the sync time: that alone must not start another sync)
+  const soon = U.debounce(() => {
+    if (!C.enabled() || applying) return;
+    if (running) return soon(); // look again after the sync in progress
+    if (lastHash === null || M.Sync.hash(shared()) !== lastHash) C.sync();
+  }, 2000);
   M.on('save-status', () => { if (C.enabled() && !applying && S.saveStatus() === 'saved') soon(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && C.enabled()) C.sync(); });
   window.addEventListener('online', () => { if (C.enabled()) C.sync(); });
@@ -283,16 +352,17 @@
   C.gate = async () => {
     if (C.enabled()) return true;
     const A = M.Auth;
+    const relogin = () => { A.showMessage('もう一度ログインしてください', '招待されているかを確認するため、Googleでログインし直してください。', [['ログインし直す', () => A.logoutNow(), true]]); return false; };
     try {
-      if (!(await C.ensureAuth())) {
-        A.showMessage('もう一度ログインしてください', '招待されているかを確認するため、Googleでログインし直してください。', [['ログインし直す', () => A.logoutNow(), true]]);
-        return false;
-      }
+      if (!(await C.ensureAuth())) return relogin();
       const org = await C.findOrg();
       if (org) { await join(org); return true; }
     } catch (e) {
-      if (e.offline) { A.showMessage('インターネットに接続してください', 'この端末で初めて使うときは、招待されているかの確認のためにインターネット接続が必要です。', [['もう一度試す', () => location.reload(), true]]); return false; }
       console.warn('gate', e);
+      if (e.offline) { A.showMessage('インターネットに接続してください', 'この端末で初めて使うときは、招待されているかの確認のためにインターネット接続が必要です。', [['もう一度試す', () => location.reload(), true]]); return false; }
+      if (e.auth) return relogin();
+      // "not invited" only when the membership is really missing (not found / refused); a server hiccup asks to try again
+      if (e.status !== 403) { A.showMessage('通信できませんでした', '招待されているかを確認できませんでした（サーバーとの通信がうまくいきませんでした）。\nしばらくしてから、もう一度開いてください。', [['もう一度試す', () => location.reload(), true], ['別のアカウントでログイン', () => A.logoutNow()]]); return false; }
     }
     A.showMessage('このアカウントは招待されていません', '「' + me() + '」は、まだどの組織にも招待されていません。\n使うには、組織の管理者に、このメールアドレスでの招待を依頼してください。', [['別のアカウントでログイン', () => A.logoutNow(), true], ['もう一度確認する', () => location.reload()]]);
     return false;
@@ -313,22 +383,14 @@
     const st = S.state(); const hasData = st.businesses.length > 0 || st.records.length > 0;
     let share = true;
     if (!created && hasData) share = await M.confirm('組織「' + org.name + '」のメンバーとして登録されています。\nこの端末にあるあなたのデータ（事業 ' + st.businesses.length + '件・データ ' + st.records.length + '件）も、組織で共有しますか？\n\n・共有する → 組織のメンバー全員が見られるようになります\n・共有しない → 組織のデータだけを受け取ります（あなたのデータは組織には送りません）', '共有する', false, '共有しない');
-    setCfg({ orgId: org.orgId, orgName: org.name, role: org.role, lastPull: '', lastPush: share ? '' : U.now() });
+    // 共有しない: remember what is on this device now, so that editing it later does not send it either
+    setCfg({ orgId: org.orgId, orgName: org.name, role: org.role, lastPull: '', lastPush: share ? '' : U.now(), privateIds: share ? [] : C.localIds(st) });
     if (S.settings().sync?.enabled) S.setSetting('sync', Object.assign({}, S.settings().sync, { enabled: false })); // the team database replaces the personal Drive sync
     M.toast('組織「' + org.name + '」のデータ共有を開始しました', 4000);
     await C.sync();
     M.render();
   }
-  C.create = async (name) => {
-    try {
-      if (!(await C.ensureAuth())) { await M.Google.authorize(); await C.ensureAuth(); }
-      const st = S.state();
-      if (!await M.confirm('組織「' + name + '」を作り、あなたを管理者にします。\nこの端末のデータ（事業 ' + st.businesses.length + '件・データ ' + st.records.length + '件）を組織の共有データベースに移します（この端末のデータも残ります）。\n\n念のため、先に「バックアップを保存」をしておくと安心です。', '組織を作る')) return;
-      setStatus('syncing');
-      const org = await C.createOrg(name);
-      await join(org, { created: true });
-    } catch (e) { setStatus('error', e.message); M.toast(e.message, 6000); }
-  };
+  C.create = async () => { M.toast(NO_NEW_ORG, 6000); }; // invite only (new organizations are not made from the app)
   C.leave = async () => {
     if (!await M.confirm('この端末で組織のデータ共有をやめます。\n・この端末のデータはそのまま残ります（以後は他のメンバーの変更が届きません）\n・組織のデータや他のメンバーには影響しません', 'やめる')) return;
     S.setSetting('cloud', {}); setStatus('off'); M.render();
@@ -385,16 +447,13 @@
     const card = h('div.card', { style: { marginTop: '14px' } }, h('h2', 'チーム（組織）でデータを共有'));
     if (!M.Auth?.current()) { card.append(h('p.small', 'ログインした状態で使えます。')); return card; }
     if (!C.enabled()) {
-      const name = h('input', { type: 'text', placeholder: '例：株式会社〇〇 マーケティング部' });
       card.append(
-        h('p.small', '組織を作ると、事業・リサーチ・施策・タスクなどのデータを、組織のメンバー全員で共有できます。変更は数秒〜20秒ほどで、ほかのメンバーの画面にも届きます。'),
+        h('p.small', '組織のメンバーになると、事業・リサーチ・施策・タスクなどのデータを、組織のメンバー全員で共有できます。変更は数秒〜20秒ほどで、ほかのメンバーの画面にも届きます。'),
         h('ul.small',
-          h('li', 'メンバーの追加・削除は、管理者がこの画面から行います。'),
+          h('li', NO_NEW_ORG),
           h('li', 'メンバーとして追加された人は、次にアプリを開くと自動で組織につながります。'),
           h('li', 'データはGoogleのデータベース（Firebase・東京）に保存され、組織のメンバーだけが読み書きできます（無料プランの範囲）。')),
-        h('div.field', h('label.fl', '組織の名前'), name),
-        h('div.row', h('button.btn.primary', { on: { click: () => { const n = name.value.trim(); if (!n) return M.toast('組織の名前を入力してください'); C.create(n); } } }, '組織を作ってデータ共有を始める'),
-          h('button.btn', { on: { click: () => C.connectTap().then(() => { if (!C.enabled()) M.toast('まだどの組織のメンバーにも登録されていません', 4000); }) } }, '招待されているか確認')),
+        h('div.row', h('button.btn.primary', { on: { click: () => C.connectTap().then(() => { if (!C.enabled()) M.toast('まだどの組織のメンバーにも登録されていません', 4000); }) } }, '招待されているか確認')),
         h('p', C.statusLine()));
       return card;
     }

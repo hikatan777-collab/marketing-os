@@ -31,16 +31,42 @@
     const key = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const today = key(new Date());
     const nav = (delta) => { st.m += delta; if (st.m < 0) { st.m = 11; st.y--; } if (st.m > 11) { st.m = 0; st.y++; } M.render(); };
-    const grid = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: '2px' } },
-      ['日', '月', '火', '水', '木', '金', '土'].map(d => h('div.small.muted', { style: { textAlign: 'center', padding: '4px' } }, d)),
-      days.map(d => {
-        const k = key(d); const ev = events.filter(e => e.date === k || (e.from && e.to && e.from <= k && k <= e.to));
-        return h('div', { style: { minHeight: '92px', background: d.getMonth() === st.m ? 'var(--surface)' : 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '3px', overflow: 'hidden', outline: k === today ? '2px solid var(--primary)' : null } },
-          h('div.small' + (d.getMonth() === st.m ? '' : '.muted'), d.getDate()),
-          ev.slice(0, 4).map(e => h('div', { title: e.label, style: { fontSize: '11px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', borderRadius: '3px', padding: '0 4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }, on: { click: () => { if (e.id) UI.openRecord(e.id); else if (e.url) window.open(e.url, '_blank', 'noopener'); } } }, e.label)),
-          ev.length > 4 ? h('div.small.muted', '他' + (ev.length - 4) + '件') : null);
-      }));
-    return h('div.card', h('div.card-head', h('div.row', h('button.btn.sm', { on: { click: () => nav(-1) } }, '◀'), h('h2', { style: { margin: 0 } }, st.y + '年' + (st.m + 1) + '月'), h('button.btn.sm', { on: { click: () => nav(1) } }, '▶'), h('button.btn.sm', { on: { click: () => { const d = new Date(); st.y = d.getFullYear(); st.m = d.getMonth(); M.render(); } } }, '今月'))), grid);
+    const openEv = (e) => { if (e.id) UI.openRecord(e.id); else if (UI.safeUrl(e.url)) window.open(UI.safeUrl(e.url), '_blank', 'noopener'); };
+    const WD = ['日', '月', '火', '水', '木', '金', '土'];
+    // phones (760px or less): a list of the days that have plans, instead of the 7-column grid
+    const phone = window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
+    if (window.matchMedia && !M._calMql) { M._calMql = window.matchMedia('(max-width: 760px)'); M._calMql.addEventListener?.('change', () => { if (document.querySelector('.cal-view')) M.render(); }); }
+    let body;
+    if (phone) {
+      const mFirst = key(first), mLast = key(new Date(st.y, st.m + 1, 0));
+      const byDay = {};
+      events.forEach(e => {
+        const s = e.date || e.from, t = e.date || e.to || e.from; if (!s || t < mFirst || s > mLast) return;
+        const k = s < mFirst ? mFirst : s; // a period that started earlier is shown on the 1st
+        const md = (x) => Number(x.slice(5, 7)) + '/' + Number(x.slice(8, 10));
+        (byDay[k] = byDay[k] || []).push(Object.assign({}, e, { range: !e.date && s !== t ? md(s) + '〜' + md(t) : '' }));
+      });
+      const ks = Object.keys(byDay).sort();
+      body = ks.length ? h('div', ks.map(k => { const d = new Date(k + 'T00:00:00'); return h('div', { style: { marginTop: '12px' } },
+        h('div', { style: { fontWeight: 700, padding: '2px 0', color: k === today ? 'var(--primary)' : (d.getDay() === 0 ? 'var(--bad)' : 'var(--text)') } }, (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）' + (k === today ? '　今日' : '')),
+        byDay[k].map(e => {
+          const clickable = !!(e.id || UI.safeUrl(e.url));
+          return h(clickable ? 'button' : 'div', { type: clickable ? 'button' : null, title: e.label, on: clickable ? { click: () => openEv(e) } : null, style: { display: 'block', width: '100%', minHeight: '44px', textAlign: 'left', font: 'inherit', fontSize: '14px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px 12px', marginTop: '6px', cursor: clickable ? 'pointer' : 'default', overflowWrap: 'anywhere' } },
+            e.label, e.range ? h('span.small.muted', '　' + e.range) : null);
+        })); })) : h('p.muted', { style: { marginTop: '12px' } }, 'この月の予定はありません。');
+    } else {
+      body = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0,1fr))', gap: '2px' } },
+        WD.map(d => h('div.small.muted', { style: { textAlign: 'center', padding: '4px' } }, d)),
+        days.map(d => {
+          const k = key(d); const ev = events.filter(e => e.date === k || (e.from && e.to && e.from <= k && k <= e.to));
+          return h('div', { style: { minHeight: '92px', background: d.getMonth() === st.m ? 'var(--surface)' : 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: '4px', padding: '3px', overflow: 'hidden', outline: k === today ? '2px solid var(--primary)' : null } },
+            h('div.small' + (d.getMonth() === st.m ? '' : '.muted'), d.getDate()),
+            ev.slice(0, 4).map(e => h('div', { title: e.label, style: { fontSize: '11px', background: e.color || 'var(--primary-weak)', color: 'var(--text)', borderRadius: '3px', padding: '0 4px', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' }, on: { click: () => openEv(e) } }, e.label)),
+            ev.length > 4 ? h('div.small.muted', '他' + (ev.length - 4) + '件') : null);
+        }));
+    }
+    const nb = phone ? { minHeight: '44px', minWidth: '44px' } : null; // finger-sized on phones
+    return h('div.card.cal-view', h('div.card-head', h('div.row', h('button.btn.sm', { 'aria-label': '前の月', style: nb, on: { click: () => nav(-1) } }, '◀'), h('h2', { style: { margin: 0 } }, st.y + '年' + (st.m + 1) + '月'), h('button.btn.sm', { 'aria-label': '次の月', style: nb, on: { click: () => nav(1) } }, '▶'), h('button.btn.sm', { style: nb, on: { click: () => { const d = new Date(); st.y = d.getFullYear(); st.m = d.getMonth(); M.render(); } } }, '今月'))), body);
   };
 
   // ---------- KPI ----------
@@ -79,7 +105,7 @@
         h('td', h('b', d.title), d.level ? ' ' : null, d.level ? UI.badge(d.level, d.level === 'KGI' ? 'info' : '') : null, h('div.small.muted', d.formula || d.meaning || '')),
         h('td.num', fm(U.num(d.target))), h('td.num', fm(U.num(d.assumed))),
         h('td.num', fm(actual), U.num(d.actual) == null && auto != null ? h('div.small.muted', '実績データから算出') : null),
-        h('td', ach == null ? h('span.muted', '—') : h('div', h('b', { style: { color: ach >= 100 ? 'var(--ok)' : ach < 70 ? 'var(--bad)' : 'var(--warn)' } }, U.pct(ach, 0)), h('div.progress', h('div', { style: { width: Math.min(100, ach) + '%' } })))),
+        h('td', ach == null ? h('span.muted', '—') : h('div', h('b', { style: { color: UI.rateColor(ach) } }, U.pct(ach, 0)), h('div.progress', h('div', { style: { width: Math.min(100, ach) + '%' } })))),
         h('td.num', chg == null ? '—' : h('span', { style: { color: (lower ? chg <= 0 : chg >= 0) ? 'var(--ok)' : 'var(--bad)' } }, (chg > 0 ? '+' : '') + chg.toFixed(1) + '%')),
         h('td.small', d.source || '—', d.period ? h('div.muted', d.period) : null),
         h('td', UI.cell({ type: 'links' }, d.relInitiatives)));
@@ -90,7 +116,7 @@
         M.Charts.hbar(kpis.filter(k => U.num(k.data.target) != null).map(k => {
           const auto = k.data.metricKey && M.METRIC_DEFS[k.data.metricKey] && agg ? C.metric(k.data.metricKey, agg) : null;
           const a = C.achievement(U.num(k.data.actual) ?? auto, k.data.target, k.data.direction === '低いほど良い');
-          return { label: (k.data.level === 'KGI' ? '【KGI】' : '') + k.data.title, value: a, color: a == null ? null : a >= 100 ? '#258579' : a < 70 ? '#DC2626' : '#D97706' };
+          return { label: (k.data.level === 'KGI' ? '【KGI】' : '') + k.data.title, value: a, color: UI.rateColor(a) };
         }), { max: 150, fmt: v => U.pct(v, 0), ref: 100, refLabel: '目標（100%）。緑＝達成、橙＝70〜99%、赤＝70%未満' })) : null,
       h('div.card', { style: { marginTop: '14px', padding: 0 } }, kpis.length ? h('div.table-wrap', { style: { border: 0 } }, h('table.tbl', h('thead', h('tr', ['指標', '目標値', '想定値', '実績値', '達成率', '前期比', '取得元・期間', '関連施策'].map(x => h('th', x)))), h('tbody', rows)))
         : UI.empty('KPIがまだありません。「標準指標から追加」で売上・CVR・CPAなどを一括登録できます。', '標準指標から追加', addStd)),
@@ -178,9 +204,37 @@
       const head = grid[0].map(s => s.trim());
       const idx = head.map(hd => fields.findIndex(([k, l]) => l === hd || k === hd));
       if (!idx.some(i => i >= 0)) return M.toast('見出しが一致しません。テンプレートを使ってください。');
-      let n = 0, bad = 0;
-      grid.slice(1).forEach(r => { const d = {}; r.forEach((v, i) => { const fi = idx[i]; if (fi < 0 || v === '') return; const k = fields[fi][0]; if (fi < 4) d[k] = v.trim(); else { const x = U.num(v); if (x == null) bad++; else d[k] = x; } }); if (d.period) { d.period = d.period.replace(/\//g, '-').slice(0, 7); S.create('actual', d, { silent: true }); n++; } });
-      S.log('実績データを' + n + '行インポート', '#/data'); M.toast(n + '行をインポートしました' + (bad ? '（数値として読めない値 ' + bad + ' 件は未入力扱い）' : '')); M.render();
+      let bad = 0;
+      const parsed = [];
+      grid.slice(1).forEach(r => { const d = {}; r.forEach((v, i) => { const fi = idx[i]; if (fi < 0 || v === '') return; const k = fields[fi][0]; if (fi < 4) d[k] = v.trim(); else { const x = U.num(v); if (x == null) bad++; else d[k] = x; } }); if (d.period) { d.period = d.period.replace(/\//g, '-').slice(0, 7); parsed.push(d); } });
+      if (!parsed.length) return M.toast('取り込める行がありません（「期間」が空欄の行は取り込みません）');
+      // the same CSV imported twice would double every number: rows with the same 期間・チャネル・セグメント・商品 are "the same row"
+      const dimKey = (d) => ['period', 'channel', 'segment', 'productName'].map(k => String(d[k] ?? '').trim()).join('|');
+      const existing = {}; S.list('actual').forEach(a => (existing[dimKey(a.data)] = existing[dimKey(a.data)] || []).push(a));
+      const hits = parsed.filter(d => existing[dimKey(d)]).length;
+      let mode = 'add';
+      if (hits) {
+        mode = await UI.choose('同じ期間・チャネルの実績があります',
+          '取り込むCSVの ' + parsed.length + ' 行のうち ' + hits + ' 行は、すでに登録されている行と「期間・チャネル・セグメント・商品」が同じです。\n\n' +
+          '・上書きする：登録済みの行をCSVの内容に置き換えます（同じCSVをもう一度取り込んだときはこちら）\n' +
+          '・追加する：登録済みの行を残したまま追加します（同じ月の数字が二重に数えられることがあります）\n' +
+          '・中止：何も取り込みません',
+          [['cancel', '中止'], ['add', '追加する'], ['over', '上書きする', 'primary']]);
+        if (mode !== 'add' && mode !== 'over') return M.toast('インポートを中止しました');
+      }
+      let n = 0, replaced = 0;
+      parsed.forEach(d => {
+        const same = mode === 'over' ? existing[dimKey(d)] : null;
+        if (same && same.length) {
+          // replace the whole row (blank in the CSV = 未計測), then drop any other rows with the same key
+          const [keep, ...rest] = same.splice(0);
+          S.update(keep.id, Object.fromEntries(fields.map(([k]) => [k, d[k] ?? null])), { quiet: true });
+          rest.forEach(x => S.remove(x.id)); replaced++;
+        } else S.create('actual', d, { silent: true });
+        n++;
+      });
+      S.log('実績データを' + n + '行インポート' + (replaced ? '（うち' + replaced + '行は上書き）' : ''), '#/data');
+      M.toast(n + '行をインポートしました' + (replaced ? '（' + replaced + '行は上書き）' : '') + (bad ? '（数値として読めない値 ' + bad + ' 件は未入力扱い）' : '')); M.render();
     };
     const exp = () => U.download('実績データ_' + U.today() + '.csv', '﻿' + U.toCSV([fields.map(f => f[1]), ...rows.map(r => fields.map(([k]) => r.data[k]))]), 'text/csv');
     const addRow = () => { const last = rows[0]?.data.period; S.create('actual', { period: last || new Date().toISOString().slice(0, 7), channel: '' }, { silent: true }); M.render(); };
@@ -194,7 +248,7 @@
           const e = h('input.cell', { type: k === 'period' ? 'month' : 'text', value: r.data[k] ?? '', style: { minWidth: isNum ? '90px' : '120px', textAlign: isNum ? 'right' : 'left' } });
           e.addEventListener('change', () => { let v = e.value.trim(); if (isNum) { v = v === '' ? null : U.num(v); if (v == null && e.value.trim() !== '') { M.toast('数値として認識できません'); return; } if (v != null && v < 0) M.toast('負の値が入力されました。意図した値か確認してください'); } S.update(r.id, { [k]: v === '' ? null : v }, { track: false, quiet: true }); });
           return h('td', { style: { padding: '3px' } }, e);
-        }), h('td', h('button.btn.sm.ghost', { on: { click: () => { S.remove(r.id); M.render(); } } }, '✕'))))))) : h('div.card', UI.empty('実績データがありません。行を追加するか、CSVでインポートしてください。', '＋ 行を追加', addRow)));
+        }), h('td', UI.delBtn(() => [S.get(r.id)?.data.period, S.get(r.id)?.data.channel].filter(Boolean).join(' ') + ' の実績行', () => { S.remove(r.id); M.render(); }, { skip: () => fields.slice(1).every(([k]) => U.isBlank(S.get(r.id)?.data[k])) }))))))) :h('div.card', UI.empty('実績データがありません。行を追加するか、CSVでインポートしてください。', '＋ 行を追加', addRow)));
   }
 
   const series = (byPeriod, key) => byPeriod.map(a => C.metric(key, a));
@@ -278,7 +332,7 @@
     const table = h('table.tbl', h('thead', h('tr', h('th', '獲得月'), h('th', '獲得顧客数'), Array.from({ length: N }, (_, i) => h('th', (i + 1) + 'か月後 継続数')), h('th', ''))),
       h('tbody', doc.rows.map((r, ri) => h('tr', h('td', (() => { const e = h('input.cell', { type: 'month', value: r.cohort || '' }); e.addEventListener('change', () => { r.cohort = e.value; save(); }); return e; })()),
         ['size', ...Array.from({ length: N }, (_, i) => 'm' + (i + 1))].map(k => h('td', (() => { const e = h('input.cell', { type: 'text', value: r[k] ?? '', style: { width: '80px' } }); e.addEventListener('change', () => { r[k] = U.num(e.value); save(); M.render(); }); return e; })())),
-        h('td', h('button.btn.sm.ghost', { on: { click: () => { doc.rows.splice(ri, 1); save(); M.render(); } } }, '✕'))))));
+        h('td', UI.delBtn(() => (r.cohort || '獲得月未入力') + ' のコホート', () => { const k = doc.rows.indexOf(r); if (k >= 0) doc.rows.splice(k, 1); save(); M.render(); }, { skip: () => Object.values(r).every(U.isBlank) }))))));
     const valid = doc.rows.filter(r => r.cohort && U.num(r.size));
     return h('div', h('div.sugg.info', 'コホート分析には顧客単位の購入・継続データが必要です。CRMや決済システムから「獲得月ごとの顧客数」と「各月時点の継続顧客数」を集計して入力してください。'),
       h('div.card', h('div.table-wrap', table), h('button.btn', { style: { marginTop: '8px' }, on: { click: () => { doc.rows.push({}); save(); M.render(); } } }, '＋ コホートを追加')),
@@ -329,7 +383,7 @@
     return M.page('tasks', 'タスク管理', '施策を日々の作業に分解して進捗を管理します。', h('div',
       M.GApps ? M.GApps.bar(' ToDo（タスク）') : null,
       overdue.length ? h('div.sugg.bad', '期限切れのタスクが ' + overdue.length + ' 件あります：', overdue.slice(0, 5).map(r => h('span', ' ', UI.recordLink(r.id)))) : null,
-      rows.length ? h('div.card', { style: { marginBottom: '14px' } }, h('h3', '進み具合'), M.Charts.hbar(M.OPT.taskStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || '未着手') === s).length, color: s === '完了' ? '#258579' : null })), { fmt: v => v + '件' })) : null,
+      rows.length ? h('div.card', { style: { marginBottom: '14px' } }, h('h3', '進み具合'), M.Charts.hbar(M.OPT.taskStatus.map(s => ({ label: s, value: rows.filter(r => (r.data.status || '未着手') === s).length, color: s === '完了' ? 'var(--ok)' : null })), { fmt: v => v + '件' })) : null,
       M.EntityList('task', { views: ['kanban', 'table'], defaults: M.Team?.me() ? { owner: M.Team.me(), status: '未着手' } : undefined, extraActions: () => (M.GApps?.enabled() ? [M.GApps.draftAction('task')] : []), renderView: { kanban: (rs, open) => M.kanban(rs, 'status', M.OPT.taskStatus, r => [(r.data.owner ? M.Team.label(r.data.owner) : null), r.data.due ? '〆' + r.data.due : null, r.data.priority ? '優先度' + r.data.priority : null].filter(Boolean).map(t => h('span', t)), open) } })));
   });
 
@@ -348,7 +402,7 @@
     if (showG) ev.push(...M.GApps.monthEvents(cs.y, cs.m));
     const gToggle = M.GApps?.ready() ? h('label.row.small', { style: { gap: '6px' } }, (() => { const c = h('input', { type: 'checkbox', checked: showG }); c.addEventListener('change', () => { S.setSetting('calShowGoogle', c.checked); M.render(); }); return c; })(), 'Googleカレンダーの予定も表示') : null;
     return M.page('calendar', 'カレンダー', '施策・タスク・コンテンツ公開日・検証期間をまとめて表示します。', h('div', M.GApps ? M.GApps.bar('カレンダー・ToDo') : null, M.calendarView(ev, '_cal'),
-      h('div.legend', h('span', h('i', { style: { background: 'var(--primary-weak)' } }), '施策期間'), h('span', h('i', { style: { background: 'var(--warn-weak)' } }), '期限'), h('span', h('i', { style: { background: 'var(--ok-weak)' } }), '公開日・完了'), h('span', h('i', { style: { background: 'var(--bad-weak)' } }), '検証・目標期限'), showG ? h('span', h('i', { style: { background: '#E3F0E8' } }), 'G＝Googleカレンダーの予定（押すとGoogleで開く）') : null),
+      h('div.legend', h('span', h('i', { style: { background: 'var(--primary-weak)' } }), '施策期間'), h('span', h('i', { style: { background: 'var(--warn-weak)' } }), '期限'), h('span', h('i', { style: { background: 'var(--ok-weak)' } }), '公開日・完了'), h('span', h('i', { style: { background: 'var(--bad-weak)' } }), '検証・目標期限'), showG ? h('span', h('i', { style: { background: 'var(--gcal-weak, var(--ok-weak))' } }), 'G＝Googleカレンダーの予定（押すとGoogleで開く）') : null),
       gToggle));
   });
 

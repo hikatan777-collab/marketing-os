@@ -112,7 +112,7 @@
             const s = allDay ? ev.start.date : localDate(new Date(ev.start?.dateTime));
             const e = allDay ? addDays(ev.end.date, -1) : localDate(new Date(ev.end?.dateTime || ev.start?.dateTime));
             const time = allDay ? '' : new Date(ev.start.dateTime).toTimeString().slice(0, 5) + ' ';
-            return Object.assign(s === e ? { date: s } : { from: s, to: e }, { label: 'G ' + time + (ev.summary || '（予定）'), url: ev.htmlLink, color: '#E3F0E8' });
+            return Object.assign(s === e ? { date: s } : { from: s, to: e }, { label: 'G ' + time + (ev.summary || '（予定）'), url: ev.htmlLink, color: 'var(--gcal-weak, var(--ok-weak))' });
           }) };
           if (M.parseHash().name === 'calendar') M.render();
         })
@@ -133,28 +133,33 @@
       status: r.data.status === '完了' ? 'completed' : 'needsAction',
     };
   };
+  // returns { id, prev }: prev = the list id used last time (differs from id when the list was deleted / recreated)
   async function taskListId() {
-    let id = cfg().listId;
+    const prev = cfg().listId || '';
     const lists = await listAll(TASKS + '/users/@me/lists?maxResults=100', 'items');
-    if (id && lists.some(l => l.id === id)) return id;
+    if (prev && lists.some(l => l.id === prev)) return { id: prev, prev };
     const found = lists.find(l => l.title === NAME);
-    id = found ? found.id : (await j(TASKS + '/users/@me/lists', body('POST', { title: NAME }))).id;
-    setCfg({ listId: id });
-    return id;
+    const id = found ? found.id : (await j(TASKS + '/users/@me/lists', body('POST', { title: NAME }))).id;
+    // another list: its tasks were never seen before, so "missing there" must not mean "deleted" -> start over
+    setCfg({ listId: id, lastTasks: '' });
+    return { id, prev };
   }
+  X.DELETE_ASK = 3; // more than this many tasks vanished on Google in one sync -> ask before deleting them in the app
   async function syncTasks() {
-    const lid = await taskListId();
+    const { id: lid, prev: prevLid } = await taskListId();
+    // each person's Google ToDo id is kept under their own key (team data is shared, Google lists are personal)
+    const meKey = M.Team?.me() || 'local';
+    const myGid = (r) => (r.data.gTaskIds || {})[meKey];
+    const setGid = (r, id) => { const ids = Object.assign({}, r.data.gTaskIds || {}); if (id) ids[meKey] = id; else delete ids[meKey]; return S.update(r.id, { gTaskIds: ids }, { quiet: true, track: false }); };
+    // the list was deleted / replaced on Google: forget my old ids, so the tasks are created again there (not deleted here)
+    if (prevLid && prevLid !== lid) S.state().records.filter(r => r.type === 'task' && myGid(r)).forEach(r => setGid(r, null));
     const T = TASKS + '/lists/' + enc(lid) + '/tasks';
     const gtasks = await listAll(T + '?maxResults=100&showCompleted=true&showHidden=true', 'items');
     const byId = new Map(gtasks.map(t => [t.id, t]));
     const byMos = new Map(); gtasks.forEach(t => { const m = MARK.exec(t.notes || ''); if (m) byMos.set(m[1], t); });
     const st = S.state(); const biz = liveBiz(); const tomb = st.tombstones || {};
     const last = cfg().lastTasks || '';
-    const used = new Set(); let pulled = 0;
-    // each person's Google ToDo id is kept under their own key (team data is shared, Google lists are personal)
-    const meKey = M.Team?.me() || 'local';
-    const myGid = (r) => (r.data.gTaskIds || {})[meKey];
-    const setGid = (r, id) => S.update(r.id, { gTaskIds: Object.assign({}, r.data.gTaskIds || {}, { [meKey]: id }) }, { quiet: true, track: false });
+    const used = new Set(); const gone = []; let pulled = 0;
     // in a team only my own tasks go to my ToDo; working alone, all tasks
     const team = !!M.Cloud?.enabled();
     const live = st.records.filter(r => r.type === 'task' && biz.has(r.bizId) && (!team || M.Team?.isMine(r)));
@@ -163,7 +168,7 @@
       const g = (myGid(r) && byId.get(myGid(r))) || byMos.get(r.id);
       const want = X.taskBody(r);
       if (!g) {
-        if (myGid(r) && last && (r.updatedAt || '') <= last) { S.remove(r.id); pulled++; continue; } // deleted in my Google ToDo
+        if (myGid(r) && last && (r.updatedAt || '') <= last) { gone.push(r.id); continue; } // deleted in my Google ToDo
         const c = await j(T, body('POST', want));
         setGid(r, c.id); used.add(c.id); continue;
       }
@@ -182,6 +187,12 @@
       } else {
         await j(T + '/' + enc(g.id), body('PATCH', Object.assign({}, want, want.status === 'needsAction' ? { completed: null } : {})));
       }
+    }
+    // tasks deleted in my Google ToDo -> delete in the app (shared with the team). Many at once: ask first;
+    // "keep" only unlinks them, and the next sync creates them again in Google ToDo
+    if (gone.length) {
+      const del = gone.length <= X.DELETE_ASK || await M.confirm('Google ToDo から' + gone.length + '件のタスクが消えています。アプリのタスクも削除しますか？\n\n「削除しない」を選ぶと、アプリのタスクは残り、Google ToDo に作り直されます。', '削除する', true, '削除しない');
+      for (const id of gone) { const r = S.get(id); if (!r) continue; if (del) { S.remove(id); pulled++; } else setGid(r, null); }
     }
     // deleted in the app -> delete in Google ToDo ; new in Google ToDo -> import into the app
     const target = S.currentBizId() || st.businesses[0]?.id;

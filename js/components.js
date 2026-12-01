@@ -12,8 +12,8 @@
     const d = h('details.guide',
       h('summary', h('span', '📘 このページのガイド'), h('span.small.guide-hint', h('span.when-closed', '押すと開く ▼'), h('span.when-open', '閉じる ▲'))),
       h('div.guide-body',
-        [['WHY', 'なぜこの作業をするのか', g.why], ['WHAT', '何を調べる・考えるのか', g.what], ['HOW', 'どのように進めるのか', g.how],
-        ['EVIDENCE', '何を根拠に判断するのか', g.evidence], ['OUTPUT', '何を明確にするのか', g.output], ['NEXT', '次に何をするのか', g.next]]
+        [['目的', 'なぜこの作業をするのか', g.why], ['内容', '何を調べる・考えるのか', g.what], ['進め方', 'どのように進めるのか', g.how],
+        ['根拠', '何を根拠に判断するのか', g.evidence], ['成果', '何を明確にするのか', g.output], ['次へ', '次に何をするのか', g.next]]
           .map(([k, sub, t]) => h('div.guide-item', h('b', k + '｜' + sub), t))));
     return d;
   };
@@ -31,6 +31,60 @@
     opts.progress != null ? h('div.progress', h('div', { style: { width: Math.max(0, Math.min(100, opts.progress)) + '%', background: opts.progress >= 100 ? 'var(--ok)' : opts.progress < 70 ? 'var(--warn)' : 'var(--primary)' } })) : null);
 
   UI.badge = (text, cls = '') => h('span.badge' + (cls ? '.' + cls : ''), text);
+
+  // achievement-rate color (KPI tables and charts): 100%以上＝緑、70〜99%＝橙、70%未満＝赤
+  UI.rateColor = (a) => a == null ? null : a >= 100 ? 'var(--ok)' : a < 70 ? 'var(--bad)' : 'var(--warn)';
+
+  // ---------- delete with confirmation (one look and one question everywhere) ----------
+  // what: name of the item (string or function returning it). Resolves true when the user chose 削除する.
+  UI.askDel = (what, note) => {
+    const w = U.truncate(String((typeof what === 'function' ? what() : what) || '').trim(), 40);
+    return M.confirm((w ? '「' + w + '」' : 'この項目') + 'を削除します。よろしいですか？' + (note ? '\n\n' + note : ''), '削除する', true);
+  };
+  // opts: { skip: bool|fn (true = nothing worth keeping, delete without asking), note, label, cls }
+  UI.delBtn = (what, onDel, opts = {}) => h('button.btn.sm' + (opts.cls || '.ghost'), {
+    type: 'button', 'aria-label': '削除', title: '削除', on: { click: async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const skip = typeof opts.skip === 'function' ? opts.skip() : opts.skip;
+      if (skip || await UI.askDel(what, opts.note)) onDel();
+    } } }, opts.label || '削除');
+  // simple choice dialog. choices: [[value, label, 'primary'|'danger'|'']]. Resolves the value, or null when closed.
+  UI.choose = (title, msg, choices) => new Promise(res => {
+    let done = false;
+    const m = M.modal({
+      kind: 'dialog', title, body: h('p', { style: { whiteSpace: 'pre-wrap' } }, msg),
+      foot: [h('span'), h('div.row', choices.map(([v, l, cls]) => h('button.btn' + (cls ? '.' + cls : ''), { on: { click: () => { done = true; m.close(); res(v); } } }, l)))],
+      onClose: () => { if (!done) res(null); }
+    });
+  });
+
+  // ---------- safety helpers (pure; tested in tests.js) ----------
+  // links are made only for http(s) addresses (a typed or imported "javascript:..." must never run)
+  UI.safeUrl = (v) => { const s = String(v ?? '').trim(); return /^https?:\/\//i.test(s) ? s : null; };
+  // attachments opened in a new tab: only these types, and the file name must agree with the stored type
+  // (the stored type is whatever the uploader's browser said). Everything else is downloaded as a file.
+  UI.INLINE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' };
+  UI.inlineType = (f) => {
+    const type = String(f?.type || '').toLowerCase().split(';')[0].trim();
+    const ext = (String(f?.name || '').toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1];
+    const t = ext && Object.prototype.hasOwnProperty.call(UI.INLINE_TYPES, ext) ? UI.INLINE_TYPES[ext] : null;
+    return t && t === type ? t : null;
+  };
+  UI.isRasterImage = (f) => (UI.inlineType(f) || '').startsWith('image/'); // png/jpeg/gif/webp only (no SVG)
+  UI.openFile = async (f) => {
+    const blob = await S.fileBlob(f.fileId); if (!blob) return M.toast('ファイルが見つかりません');
+    const t = UI.inlineType(f);
+    if (!t) return U.download(f.name || 'file', new Blob([blob], { type: 'application/octet-stream' }));
+    const u = URL.createObjectURL(new Blob([blob], { type: t }));
+    window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 5 * 60000);
+  };
+  // fields whose value differs (blank = '', null, undefined, [] all count as the same "empty")
+  const sameVal = (a, b) => (U.isBlank(a) && U.isBlank(b)) || JSON.stringify(a) === JSON.stringify(b);
+  UI.changedFields = (before = {}, after = {}) => {
+    const out = {};
+    new Set([...Object.keys(before || {}), ...Object.keys(after || {})]).forEach(k => { if (!sameVal(before?.[k], after?.[k])) out[k] = after?.[k] === undefined ? null : after[k]; });
+    return out;
+  };
   UI.statusBadge = (v) => {
     if (!v) return h('span.muted', '—');
     const ok = ['完了', '確認済み', '確定', '採用', '支持された', '解決', '公開済み', '継続', 'メインターゲット'];
@@ -60,7 +114,7 @@
       case 'links': return h('span', v.slice(0, 3).map(id => h('div.small', UI.recordLink(id))), v.length > 3 ? h('span.muted.small', ' 他' + (v.length - 3)) : null);
       case 'select': return ['status', 'importance', 'progress', 'verify', 'decision', 'priority', 'urgency'].includes(fd.key) ? UI.statusBadge(v) : String(fd.labels?.[v] || v);
       case 'rating': return '★'.repeat(U.num(v) || 0) + '☆'.repeat(5 - (U.num(v) || 0));
-      case 'url': return /^https?:\/\//i.test(v) ? h('a', { href: v, target: '_blank', rel: 'noopener noreferrer' }, U.truncate(v, 30)) : U.truncate(String(v), 30);
+      case 'url': return UI.safeUrl(v) ? h('a', { href: UI.safeUrl(v), target: '_blank', rel: 'noopener noreferrer' }, U.truncate(v, 30)) : U.truncate(String(v), 30);
       case 'ice': { const s = M.Calc.ice(v); return s == null ? h('span.muted', '—') : h('b', s.toFixed(1)); }
       case 'files': return (v || []).length + '件';
       case 'check': return v ? '✓' : '';
@@ -176,11 +230,12 @@
       const box = h('div.att');
       files.forEach((f, i) => {
         const item = h('div.att-item', { title: f.name });
-        const isImg = (f.type || '').startsWith('image/');
-        const thumb = h('div', { style: { height: '70px', display: 'grid', placeItems: 'center', fontSize: '22px' } }, isImg ? '🖼' : (f.type === 'application/pdf' ? '📄' : '📎'));
-        item.append(thumb, h('div.nm', f.name), h('button.x', { type: 'button', on: { click: (e) => { e.stopPropagation(); S.deleteFile(f.fileId); files.splice(i, 1); set([...files]); draw(); } } }, '✕'));
+        const isImg = UI.isRasterImage(f); // SVG etc. get an icon, not a preview
+        const thumb = h('div', { style: { height: '70px', display: 'grid', placeItems: 'center', fontSize: '22px' } }, isImg ? '🖼' : (UI.inlineType(f) === 'application/pdf' ? '📄' : '📎'));
+        item.append(thumb, h('div.nm', f.name), h('button.x', { type: 'button', 'aria-label': '削除', title: '削除', on: { click: async (e) => { e.stopPropagation(); if (!await UI.askDel(f.name, '添付ファイルはすぐに削除され、元に戻せません。')) return; const k = files.indexOf(f); if (k < 0) return; S.deleteFile(f.fileId); files.splice(k, 1); set([...files]); draw(); } } }, '✕'));
         item.style.cursor = 'pointer';
-        item.addEventListener('click', async () => { const u = await S.fileURL(f.fileId); if (u) window.open(u, '_blank'); else M.toast('ファイルが見つかりません'); });
+        item.title = f.name + (UI.inlineType(f) ? '' : '（クリックでダウンロード）');
+        item.addEventListener('click', () => UI.openFile(f));
         if (isImg) S.fileURL(f.fileId).then(u => { if (u) thumb.replaceWith(h('img', { src: u, alt: f.name })); });
         box.appendChild(item);
       });
@@ -267,6 +322,7 @@
 
   UI.form = (fields, data, opts = {}) => {
     data = Object.assign({}, data);
+    let base = U.clone(data); // the values when the form was opened (or last saved)
     const el = h('div');
     const basicKeys = opts.type && M.BASIC_FIELDS[opts.type];
     const filled = (fd) => !U.isBlank(data[fd.key]) && !(fd.type === 'ice' && M.Calc.ice(data[fd.key]) == null);
@@ -326,7 +382,19 @@
       }
     });
     refreshComputed();
-    return { el, data, get: () => data };
+    const changes = () => UI.changedFields(base, data);
+    return { el, data, get: () => data, changes, dirty: () => Object.keys(changes()).length > 0, markClean: () => { base = U.clone(data); } };
+  };
+
+  // record forms open in a drawer. M.formDirty(scope) = true when an open form (inside scope, if given) has unsaved input.
+  // Used when a drawer is about to be closed by clicking outside / Esc / moving to another page.
+  const openForms = new Set();
+  M.formDirty = (scope) => {
+    for (const x of [...openForms]) {
+      if (!x.anchor.isConnected) { openForms.delete(x); continue; }
+      if ((!scope || scope === x.anchor || scope.contains(x.anchor)) && x.form.dirty()) return true;
+    }
+    return false;
   };
 
   UI.validate = (fields, data) => {
@@ -374,7 +442,12 @@
       const d = form.get();
       const err = UI.validate(def.fields, d); if (err) { M.toast(err); return null; }
       let r;
-      if (rec) r = S.update(rec.id, d); else r = S.create(type, d);
+      if (rec) {
+        // send only what was changed in this form: changes other members made meanwhile are kept
+        r = S.update(rec.id, form.changes());
+        if (!r) { M.toast('この項目は他の端末で削除されたため、保存できませんでした', 5000); return null; }
+      } else r = S.create(type, d);
+      form.markClean();
       M.toast('保存しました');
       opts.onSave && opts.onSave(r);
       if (close) m.close();
@@ -384,9 +457,9 @@
     const del = async () => {
       const back = S.backlinks(rec.id), cited = UI.docsCiting(rec.id);
       const warn = back.length || cited.length ? '\n\nこの情報は次から参照されています（削除すると紐付けが解除されます）：\n' + back.slice(0, 8).map(r => '・' + (M.ENTITIES[r.type]?.label || '') + '「' + S.titleOf(r) + '」').join('\n') + (cited.length ? '\n・分析/戦略シート：' + cited.map(c => M.ROUTE_LABEL[c.key] || c.key).join('、') : '') : '';
-      if (await M.confirm('「' + S.titleOf(rec) + '」を削除しますか？この操作は取り消せません。' + warn, '削除', true)) { S.remove(rec.id); m.close(); M.toast('削除しました'); }
+      if (await M.confirm('「' + S.titleOf(rec) + '」を削除しますか？この操作は取り消せません。' + warn, '削除する', true)) { S.remove(rec.id); form.markClean(); m.close(); M.toast('削除しました'); }
     };
-    const dup = () => { const d = U.clone(form.get()); d[def.titleField] = (d[def.titleField] || '') + '（コピー）'; delete d.attachments; m.close(); UI.recordDrawer(type, null, d); M.toast('複製しました。内容を確認して保存してください（添付ファイルは複製されません）'); };
+    const dup = () => { const d = U.clone(form.get()); d[def.titleField] = (d[def.titleField] || '') + '（コピー）'; delete d.attachments; form.markClean(); m.close(); UI.recordDrawer(type, null, d); M.toast('複製しました。内容を確認して保存してください（添付ファイルは複製されません）'); };
     const favBtn = rec ? h('button.btn' + (rec.fav ? '.primary' : ''), { title: 'お気に入り', 'aria-pressed': String(!!rec.fav), on: { click: () => { rec.fav = !rec.fav; rec.updatedAt = U.now(); S.save(); favBtn.classList.toggle('primary', rec.fav); favBtn.textContent = rec.fav ? '★ お気に入り' : '☆ お気に入り'; M._dirtyWhileModal = true; } } }, rec.fav ? '★ お気に入り' : '☆ お気に入り') : null;
     const m = M.modal({
       title: (rec ? '' : '新規 ') + def.label + (rec ? '：' + U.truncate(S.titleOf(rec), 30) : ''),
@@ -395,6 +468,7 @@
         rec ? h('div.row', h('button.btn.danger', { on: { click: del } }, '削除'), h('button.btn', { on: { click: dup } }, '複製'), favBtn) : h('span'),
         h('div.row', ...extra, h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => save() } }, '保存'))]
     });
+    openForms.add({ form, anchor: m.el });
     show('form');
     return m;
   };
@@ -455,7 +529,7 @@
           h('div.grow', ta, cites),
           h('div.col', { style: { gap: '4px' } }, kind, ...extra,
             h('button.btn.sm', { type: 'button', title: 'リサーチを引用', on: { click: async () => { const r = await UI.pickRecords(opts.citeTypes || M.RESEARCH_TYPES, it.cites || [], '根拠となるリサーチを引用'); if (r) { it.cites = r; onChange(); draw(); } } } }, '📎引用'),
-            h('button.btn.sm.ghost', { type: 'button', title: '削除', on: { click: () => { items.splice(i, 1); onChange(); draw(); } } }, '削除'))));
+            UI.delBtn(() => it.text, () => { const k = items.indexOf(it); if (k >= 0) items.splice(k, 1); onChange(); draw(); }, { skip: () => U.isBlank(it.text) && !(it.cites || []).length }))));
       });
       wrap.appendChild(h('button.btn.sm', { type: 'button', on: { click: () => { items.push({ id: U.uid('it_'), text: '', kind: opts.defaultKind || 'fact', cites: [] }); onChange(); draw(); } } }, '＋ 項目を追加'));
     };

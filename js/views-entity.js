@@ -22,10 +22,15 @@
     const tagSel = tagField && tags.length ? (() => { const s = h('select', { style: { width: 'auto' } }, h('option', { value: '' }, 'タグ：すべて'), tags.map(t => h('option', { value: t, selected: st.tag === t }, t))); s.addEventListener('change', () => { st.tag = s.value; draw(); }); return s; })() : null;
     const viewBtns = (opts.views || ['table']).length > 1 ? h('div.row', { style: { gap: '2px' } }, opts.views.map(v => h('button.btn.sm' + (st.view === v ? '.primary' : ''), { on: { click: () => { st.view = v; M.render(); } } }, { table: '表', gallery: 'ギャラリー', cards: 'カード', kanban: 'カンバン', calendar: 'カレンダー' }[v]))) : null;
 
+    // filters are remembered while moving between pages: show clearly when some are on, and offer to clear them
+    const filterOn = () => !!(st.q.trim() || st.status || st.imp || st.tag || st.fav);
+    const clearFilters = () => { Object.assign(st, { q: '', status: '', imp: '', tag: '', fav: false }); M.render(); };
+    const filterMark = h('button.btn.sm', { type: 'button', title: '押すと絞り込みを解除します', style: { borderColor: 'var(--warn)', color: 'var(--warn)' }, on: { click: clearFilters } }, '絞り込み中 ✕');
     const toolbar = h('div.row', { style: { marginBottom: '10px' } },
       h('button.btn.primary', { on: { click: () => open(null) } }, '＋ ' + def.label + 'を登録'),
       q, mkSel(statusField, 'status', statusField?.label || ''), mkSel(impField, 'imp', impField?.label || ''), tagSel,
       h('button.btn' + (st.fav ? '.primary' : ''), { 'aria-pressed': String(!!st.fav), title: 'お気に入りのみ表示', on: { click: () => { st.fav = !st.fav; M.render(); } } }, st.fav ? '★ お気に入り' : '☆ お気に入り'),
+      filterMark,
       h('span.spacer', { style: { flex: 1 } }), viewBtns, ...(opts.toolbar || []), ...UI.csvButtons(type, allRows()));
     const body = h('div');
     wrap.append(toolbar, body);
@@ -47,9 +52,11 @@
     const draw = () => {
       body.innerHTML = '';
       const rows = filtered();
-      if (!allRows().length) { body.appendChild(h('div.card', UI.empty(opts.emptyText || def.label + 'はまだ登録されていません。', '＋ 最初の' + def.label + 'を登録', () => open(null)))); return; }
-      if (!rows.length) { body.appendChild(h('div.card', UI.empty('条件に一致する項目がありません。'))); return; }
-      body.appendChild(h('div.small.muted', { style: { marginBottom: '6px' } }, rows.length + '件'));
+      const on = filterOn(), total = allRows().length;
+      filterMark.style.display = on ? '' : 'none';
+      if (!total) { body.appendChild(h('div.card', UI.empty(opts.emptyText || def.label + 'はまだ登録されていません。', '＋ 最初の' + def.label + 'を登録', () => open(null)))); return; }
+      if (!rows.length) { body.appendChild(h('div.card', on ? UI.empty('絞り込みの条件に一致する項目がありません（登録済みの' + def.label + 'は全部で ' + total + ' 件あります）。', '絞り込みを解除', clearFilters) : UI.empty('条件に一致する項目がありません。'))); return; }
+      body.appendChild(h('div.small.muted', { style: { marginBottom: '6px' } }, rows.length + '件' + (on ? '（全 ' + total + ' 件のうち・絞り込み中）' : '')));
       if (st.view === 'gallery') body.appendChild(gallery(rows));
       else if (st.view === 'cards') body.appendChild(cards(rows));
       else if (opts.renderView && opts.renderView[st.view]) body.appendChild(opts.renderView[st.view](rows, open));
@@ -69,8 +76,8 @@
         return h('td' + (fd?.type === 'number' ? '.num' : ''), UI.cell(fd, r.data[c], r));
       }))))));
     const gallery = (rows) => h('div.gallery', rows.map(r => {
-      const img = (r.data.attachments || []).find(a => (a.type || '').startsWith('image/'));
-      const thumb = h('div.thumb', img ? '読み込み中…' : 'No Image');
+      const img = (r.data.attachments || []).find(a => UI.isRasterImage(a)); // no SVG (could carry script)
+      const thumb = h('div.thumb', img ? '読み込み中…' : '画像なし');
       if (img) S.fileURL(img.fileId).then(u => { thumb.innerHTML = ''; if (u) thumb.appendChild(h('img', { src: u, alt: '' })); });
       return h('div.gcard', { on: { click: () => open(r) } }, thumb, h('div.body',
         h('b', U.truncate(S.titleOf(r), 40)),
@@ -238,7 +245,7 @@
           if (it.field) S.update(r.id, { [it.field]: it.field === 'price' ? (U.num(v) ?? v) : v }, { quiet: true });
           else { doc.values[r.id] = doc.values[r.id] || {}; doc.values[r.id][it.id] = v; save(); }
         }))),
-        h('td', h('button.btn.sm.ghost', { on: { click: async () => { if (await M.confirm('比較項目「' + it.label + '」を削除しますか？')) { doc.items.splice(i, 1); save(); M.render(); } } } }, '削除')))))));
+        h('td', UI.delBtn(it.label, () => { const k = doc.items.indexOf(it); if (k >= 0) doc.items.splice(k, 1); save(); M.render(); })))))));
     return h('div.card', h('div.card-head', h('h2', '競合比較マトリクス'), h('div.row',
       h('button.btn', { on: { click: async () => { const l = await M.prompt('比較項目を追加', '項目名（例：納期、サポート体制）'); if (l) { doc.items.push({ id: U.uid('ci_'), label: l }); save(); M.render(); } } } }, '＋ 比較項目を追加'),
       h('a.btn', { href: '#/positioning' }, 'ポジショニングマップへ'))),

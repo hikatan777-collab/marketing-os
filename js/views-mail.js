@@ -18,12 +18,12 @@
       st.loading = true; st.err = '';
       X.mailSearch(st.q, more ? st.next : null)
         .then(r => { st.items = more ? [...(st.items || []), ...r.items] : r.items; st.next = r.next; })
-        .catch(e => { st.err = e.message; if (!more) st.items = []; })
+        .catch(e => { st.err = e.message; if (!more) st.items = []; else M.toast('続きのメールを読み込めませんでした。少し待ってから、もう一度「さらに読み込む」を押してください。', 5000); })
         .finally(() => { st.loading = false; if (M.parseHash().name === 'mail') M.render(); });
     };
     if (st.items == null && !st.loading) load();
 
-    const q = h('input', { type: 'search', value: st.q, placeholder: '例：from:お客様のアドレス、件名のキーワード、is:unread' });
+    const q = h('input', { type: 'search', value: st.q, placeholder: '例：件名や本文のことば、相手の名前やメールアドレス', 'aria-label': 'メールの検索' });
     const go = () => { st.q = q.value.trim() || 'in:inbox'; st.items = null; load(); M.render(); };
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     const chips = [['受信トレイ', 'in:inbox'], ['未読', 'is:unread in:inbox'], ['今週', 'in:inbox newer_than:7d'], ['スター付き', 'is:starred'], ['送信済み', 'in:sent']];
@@ -66,6 +66,12 @@
       X.bar('のGmail・カレンダー・ToDo'),
       h('div.card', { style: { marginBottom: '12px' } },
         h('div.row', { style: { gap: '6px' } }, q, h('button.btn.primary', { on: { click: go } }, '検索')),
+        h('details.small.muted', { style: { marginTop: '6px' } }, h('summary', '検索のコツ（Gmailと同じ書き方が使えます）'),
+          h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } },
+            h('li', '送信者で探す：「from:」のあとに相手のアドレス（例：from:tanaka@example.com）'),
+            h('li', '未読だけ：「is:unread」'),
+            h('li', '最近7日間だけ：「newer_than:7d」'),
+            h('li', '受信トレイの中だけ：「in:inbox」（下のボタンでも切り替えられます）'))),
         h('div.row', { style: { gap: '6px', flexWrap: 'wrap', marginTop: '8px' } }, chips.map(([l, v]) => h('button.btn.sm' + (st.q === v ? '.primary' : ''), { on: { click: () => { q.value = v; go(); } } }, l)),
           h('span.spacer'), h('button.btn.sm', { on: { click: () => X.composeDialog() } }, '✉ 新しいメールを作成（下書き）'))),
       h('div.card', list,

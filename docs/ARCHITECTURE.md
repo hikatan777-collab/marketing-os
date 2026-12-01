@@ -71,9 +71,13 @@ orgs/{orgId}/members/{email}      { role: admin|member, email, name, addedBy, ad
 orgs/{orgId}/items/{itemId}       { kind: biz|rec|doc|del, json, updatedAt, updatedBy, deleted, syncAt(サーバー時刻) }
 orgs/{orgId}/files/{fileId_n}     { n, total, name, type, data(bytes) }   添付ファイルの分割（約700KBずつ、10MBまで）
 ```
-- ルール：firestore.rules（Firebase コンソールにも同じものを公開済み）。メンバーだけ読み書き、メンバー管理は管理者のみ、作成者が最初の管理者
-- 受け取り：`syncAt > lastPull − 5秒` を runQuery（300件ずつ）。サーバー時刻なので端末の時計のずれに強い
-- 送信：`updatedAt > lastPush` かつ、他の人から届いたばかりでないもの（`seen`）を commit（200件ずつ、`syncAt` は REQUEST_TIME）
+- ルール：firestore.rules（Firebase コンソールにも同じものを公開）。メンバーだけ読み書き、メンバー管理は管理者のみ（自分自身は変更・削除不可）。**新しい組織はアプリから作れない**（招待制、2026-12-01〜）。`users/{email}` は本人か、その人がメンバーになっている組織の管理者だけが書ける（別組織の人の乗っ取り不可）。items は kind/json/updatedAt が文字列・json 1MB 未満
+- 受け取り：`syncAt ≥ lastPull − 5秒` を runQuery（300件ずつ、並び順は syncAt → 文書名、続きは startAt カーソル。1回の送信の200件は同じ syncAt なので、時刻だけで区切ると取りこぼす）
+- 送信：`updatedAt > lastPush` かつ、他の人から届いたばかりでないもの（`seen`）を commit（200件・約8MBずつ、`syncAt` は REQUEST_TIME）。1件が約900KBを超えると古い版・履歴を減らし、それでも大きければその1件だけ送らずに知らせる
+- 自動同期：保存のあと、**共有データの中身（ハッシュ）が前回の同期から変わったときだけ**同期する（設定の保存では同期しない。以前は同期→保存→同期の繰り返しが起きていた）。ほかに20秒ごと・画面に戻ったとき・オンラインに戻ったとき
+- 「共有しない」で参加した端末は、その時点の ID を `cloud.privateIds` に記録し、それらと、その事業に属する記録は送らない
+- 「すべて削除」・バックアップの復元のあとは `lastPull`/`lastPush` を空にして組織のデータを最初から受け取り直す（復元してもこの端末の組織設定はバックアップのもので上書きしない）
+- 接続エラーの扱い：403／メンバー登録なし → 「招待されていません」、通信エラー・5xx・429 → 「通信できませんでした（もう一度試す）」。長く使えるログイン情報を消すのは 400/401 のときだけ
 - タイミング：保存の2秒後、画面に戻ったとき、オンライン復帰、表示中は20秒ごと。メンバー一覧は5分ごと
 - 組織から外された（403 かつ所属が見つからない）→ `settings.cloud` を消して再読み込み → 招待制の画面
 

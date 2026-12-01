@@ -85,13 +85,26 @@
   function onboarding() {
     const name = h('input', { type: 'text', placeholder: '例：オンライン英会話スクール' });
     const mode = h('select', h('option', { value: 'build' }, '戦略構築モード（新規事業・実績なし）'), h('option', { value: 'operate' }, '運用改善モード（すでに運営中）'));
-    const create = () => { if (!name.value.trim()) return M.toast('事業名を入力してください'); S.createBiz({ name: name.value.trim(), mode: mode.value }); M.go('#/business'); };
+    const team = !!M.Cloud?.enabled?.();
+    let busy = false;
+    const createBtn = h('button.btn.primary', { type: 'button' }, '事業を作成して始める');
+    const create = () => {
+      if (busy) return; // a double click must not make two businesses
+      if (!name.value.trim()) return M.toast('事業名を入力してください');
+      busy = true; createBtn.disabled = true; createBtn.textContent = '作成しています…';
+      try { S.createBiz({ name: name.value.trim(), mode: mode.value }); M.go('#/business'); }
+      catch (e) { busy = false; createBtn.disabled = false; createBtn.textContent = '事業を作成して始める'; M.toast(e.message || '作成できませんでした'); }
+    };
+    createBtn.addEventListener('click', create);
     return h('div', { style: { maxWidth: '720px', margin: '40px auto' } },
       h('div.card', h('h1', 'Marketing OS へようこそ'), h('p.sub', 'マーケティングを、感覚ではなく仕組みで回す。'),
         h('p', 'リサーチ → 分析 → 戦略 → 施策 → 数値 → 実行 → 検証 → 改善 → ナレッジ の流れで、根拠のあるマーケティングを組み立てます。まず事業を1つ登録しましょう。'),
         h('div.field', h('label.fl', '事業名'), name), h('div.field', h('label.fl', '運用モード'), mode, h('div.help', 'あとから変更できます。事業ごとに選べます。')),
-        h('div.row', h('button.btn.primary', { on: { click: create } }, '事業を作成して始める'), h('button.btn', { on: { click: () => M.loadSample() } }, 'サンプル事業で試す'))),
-      h('div.card', { style: { marginTop: '14px' } }, h('h3', 'データの保存について'), h('p.small', 'データはこのブラウザ内（IndexedDB）に保存されます。「設定」でGoogleドライブとの同期を接続した場合だけ、あなた自身のGoogleドライブにも保存され、PCとスマホでデータがそろいます。ブラウザのデータを削除すると消えるため、同期を使わない場合は「設定」から定期的にバックアップ（JSON）を保存してください。')));
+        // in a team the sample business would be shared with every member, so it is offered only when working alone
+        h('div.row', createBtn, team ? null : h('button.btn', { on: { click: () => M.loadSample() } }, 'サンプル事業で試す'))),
+      h('div.card', { style: { marginTop: '14px' } }, h('h3', 'データの保存について'), team
+        ? h('p.small', '登録したデータは組織のメンバー全員で共有されます。あわせてこの端末にも保存されるため、電波が届かない所でも見たり入力したりでき、つながったときに自動で反映されます。')
+        : h('p.small', 'データはこの端末のブラウザ内に保存されます。「設定」でGoogleドライブとの同期を接続した場合は、あなた自身のGoogleドライブにも保存され、PCとスマホでデータがそろいます。ブラウザのデータを削除すると消えるため、同期を使わない場合は「設定」から定期的にバックアップ（JSON）を保存してください。')));
   }
 
   // ---------- Home ----------
@@ -134,7 +147,7 @@
       : h('div.card', h('h2', '売上・利益の推移'), h('p.muted.small', '実績が未計測です。データ分析で月次の実績を入力すると、ここにグラフが表示されます（架空の数字は表示しません）。'), h('a.btn.sm', { href: '#/data' }, '実績を入力する'));
     const kpiWithTarget = kpis.filter(k => U.num(k.data.target) != null);
     const kpiCard = h('div.card', h('div.card-head', h('h2', 'KPIの達成率'), h('a.small', { href: '#/kpi' }, 'KPI管理へ')),
-      kpiWithTarget.length ? M.Charts.hbar(kpiWithTarget.map(k => { const a = achOf(k); return { label: (k.data.level === 'KGI' ? '【KGI】' : '') + k.data.title, value: a, color: a == null ? null : a >= 100 ? '#258579' : a < 70 ? '#DC2626' : '#D97706' }; }), { max: 150, fmt: v => U.pct(v, 0), ref: 100, refLabel: '目標（100%）' })
+      kpiWithTarget.length ? M.Charts.hbar(kpiWithTarget.map(k => { const a = achOf(k); return { label: (k.data.level === 'KGI' ? '【KGI】' : '') + k.data.title, value: a, color: UI.rateColor(a) }; }), { max: 150, fmt: v => U.pct(v, 0), ref: 100, refLabel: '目標（100%）' })
         : h('p.muted.small', '目標値のあるKPIがまだありません。'));
     const nextCard = h('div.card', h('div.card-head', h('h2', '次に取り組むべきこと'), h('span.small.muted', '登録情報から自動判定')),
       sugg.length ? h('div', sugg.slice(0, 6).map(suggCard), sugg.length > 6 ? h('details', h('summary.small', '他 ' + (sugg.length - 6) + ' 件'), sugg.slice(6).map(suggCard)) : null) : h('p.muted', '現時点で緊急の提案はありません。ワークフローの次の工程に進みましょう。'));

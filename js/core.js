@@ -34,9 +34,10 @@ window.MOS = window.MOS || {};
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   };
-  // CSV
+  // CSV (export). A cell starting with = + - @ (or tab / CR) would run as a formula in Excel: put ' in front. Plain numbers stay as they are
   U.toCSV = (rows) => rows.map(r => r.map(c => {
-    const s = c == null ? '' : (Array.isArray(c) ? c.join('|') : String(c));
+    let s = c == null ? '' : (Array.isArray(c) ? c.join('|') : String(c));
+    if (typeof c !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d,]*(\.\d+)?%?$/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(',')).join('\r\n');
   U.parseCSV = (text) => {
@@ -53,7 +54,8 @@ window.MOS = window.MOS || {};
       else cur += c;
     }
     if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
-    return rows.filter(r => r.some(c => c.trim() !== ''));
+    // undo the ' that toCSV puts before = + - @ (so export → import gives back the same text)
+    return rows.filter(r => r.some(c => c.trim() !== '')).map(r => r.map(c => /^'[=+\-@\t\r]/.test(c) ? c.slice(1) : c));
   };
   U.pickFile = (accept, multiple = false) => new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = accept || ''; i.multiple = multiple;
@@ -324,6 +326,9 @@ window.MOS = window.MOS || {};
     await S.flush();
   };
 
+  // team sharing (js/cloud.js) after deleting / restoring: stay in the organization, but download all of its data again on the next sync
+  const resetCloud = (c) => (c && c.orgId ? Object.assign({}, c, { lastPull: '', lastPush: '' }) : c);
+
   // Backup
   S.exportJSON = async (withFiles = true) => {
     const out = { app: 'Marketing OS', exportedAt: U.now(), state: U.clone(state), files: {} };
@@ -338,9 +343,11 @@ window.MOS = window.MOS || {};
   S.importJSON = async (text) => {
     const obj = JSON.parse(text);
     if (!obj || !obj.state || !Array.isArray(obj.state.businesses)) throw new Error('Marketing OS のバックアップ形式ではありません');
-    const keepSync = state.settings.sync; // sync connection belongs to this device, not to the backup
+    const keepSync = state.settings.sync, keepCloud = state.settings.cloud; // sync / team connection belongs to this device, not to the backup
     state = migrate(obj.state); delete state.settings.apiKey;
     if (keepSync) state.settings.sync = keepSync; else delete state.settings.sync;
+    if (keepCloud) state.settings.cloud = resetCloud(keepCloud); else delete state.settings.cloud;
+    M.Cloud?.forget?.();
     for (const [k, f] of Object.entries(obj.files || {})) {
       const blob = b64ToBlob(f.data, f.type); try { blob.name = f.name; } catch (e) { }
       await idbPut('files', k, new File([blob], f.name || k, { type: f.type }));
@@ -350,6 +357,7 @@ window.MOS = window.MOS || {};
   S.resetAll = async () => {
     const keep = state.settings; state = blankState(); state.settings = keep;
     if (keep.sync) keep.sync = { enabled: false }; // otherwise the next sync would bring everything back from Google Drive
+    if (keep.cloud) keep.cloud = resetCloud(keep.cloud); M.Cloud?.forget?.();
     for (const [k] of await idbAll('files')) await idbDel('files', k);
     await S.flush(); M.emit('biz-changed');
   };
@@ -379,11 +387,23 @@ window.MOS = window.MOS || {};
     const box = h(kind === 'dialog' ? 'div.dialog' : 'div.drawer');
     if (wide) box.style.width = 'min(1100px, 100%)';
     const close = () => { back.remove(); document.removeEventListener('keydown', esc); onClose && onClose(); };
-    const esc = (e) => { if (e.key === 'Escape') close(); };
+    // closing by ✕ / Esc / outside tap asks first when an edit form inside has unsaved input
+    let asking = false;
+    const guardedClose = async () => {
+      if (asking) return;
+      if (M.formDirty?.(back)) {
+        asking = true;
+        const ok = await M.confirm('入力した内容が保存されていません。閉じますか？', '閉じる', true, '入力に戻る');
+        asking = false;
+        if (!ok) return;
+      }
+      close();
+    };
+    const esc = (e) => { if (e.key === 'Escape' && back.parentNode && back === root.lastElementChild) guardedClose(); };
     document.addEventListener('keydown', esc);
-    back.addEventListener('mousedown', (e) => { if (e.target === back) close(); });
+    back.addEventListener('mousedown', (e) => { if (e.target === back) guardedClose(); });
     box.append(
-      h('div.modal-head', h('h2', { style: { margin: 0 } }, title), h('button.btn.ghost', { on: { click: close }, 'aria-label': '閉じる' }, '✕')),
+      h('div.modal-head', h('h2', { style: { margin: 0 } }, title), h('button.btn.ghost', { on: { click: guardedClose }, 'aria-label': '閉じる' }, '✕')),
       h('div.modal-body', body));
     if (foot) box.append(h('div.modal-foot', foot));
     back.appendChild(box); root.appendChild(back);

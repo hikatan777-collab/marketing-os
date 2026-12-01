@@ -59,6 +59,40 @@
   await t('その他', 'VRIO判定', () => C.vrio({ v: 'yes', r: 'yes', i: 'yes', o: 'yes' }).label === '持続的な競争優位' && C.vrio({ v: 'no' }).label === '競争劣位');
   await t('その他', '粗利率（事業管理）', () => near(C.bizMargin({ price: 5000, cost: 3000, varCost: 500 }).pct, 30));
   await t('その他', 'CSVの引用符・カンマ・改行', () => { const p = U.parseCSV(U.toCSV([['a,b', 'x"y', '1\n2']])); return p[0][0] === 'a,b' && p[0][1] === 'x"y' && p[0][2] === '1\n2'; });
+  await t('その他', 'CSV書き出しで数式を無害化（数値はそのまま・取り込みで元に戻る）', () => {
+    const s = U.toCSV([['=1+1', '-5', -5, '@x', '-1,200', '12%', '- メモ']]);
+    const p = U.parseCSV(s)[0];
+    return s.startsWith("'=1+1,-5,-5,'@x,") && p[0] === '=1+1' && p[1] === '-5' && p[3] === '@x' && p[4] === '-1,200' && p[6] === '- メモ';
+  });
+
+  // ---------- Unit: safety (2026-12-01 見直し) ----------
+  const UIx = M.UI, CL = M.Cloud;
+  await t('安全', '危険なリンク（javascript: など）はリンクにしない', () => UIx.safeUrl('javascript:alert(1)') === null && UIx.safeUrl('data:text/html,x') === null && UIx.safeUrl(null) === null && UIx.safeUrl(' https://x.com ') === 'https://x.com' && !!UIx.safeUrl('HTTP://a'));
+  await t('安全', '添付はPNG・JPEG・GIF・WebP・PDFだけ画面で開く（SVG・HTMLは開かない）', () =>
+    UIx.inlineType({ name: 'a.png', type: 'image/png' }) === 'image/png' && UIx.inlineType({ name: 'A.PDF', type: 'application/pdf' }) === 'application/pdf'
+    && !UIx.inlineType({ name: 'a.svg', type: 'image/svg+xml' }) && !UIx.inlineType({ name: 'a.png', type: 'text/html' }) && !UIx.inlineType({ name: 'a.html', type: 'image/png' })
+    && !UIx.isRasterImage({ name: 'a.svg', type: 'image/svg+xml' }) && UIx.isRasterImage({ name: 'a.jpg', type: 'image/jpeg' }));
+  await t('安全', '入力画面は変えた項目だけを保存する', () => JSON.stringify(UIx.changedFields({ a: 1, b: [1, 2], c: '', d: { x: 1 } }, { a: 1, b: [1, 2], c: null, d: { x: 2 }, e: 'n' })) === JSON.stringify({ d: { x: 2 }, e: 'n' }));
+  await t('同期', '「共有しない」を選んだデータは組織に送らない', () => {
+    const st = { businesses: [{ id: 'b1', updatedAt: '2026-01-01' }, { id: 'b2', updatedAt: '2026-01-01' }], records: [{ id: 'r1', bizId: 'b1', updatedAt: '2026-01-01' }, { id: 'r2', bizId: 'b2', updatedAt: '2026-01-01' }, { id: 'r3', bizId: 'b2', updatedAt: '2026-01-01' }], docs: {}, tombstones: { g1: '2026-01-01', g2: '2026-01-01' } };
+    const ids = CL.toItems(st, ['b1', 'r2', 'g1']).map(i => i.id).sort().join(',');
+    const priv = CL.localIds(st);
+    const all = CL.toItems(st).length;
+    st.records.push({ id: 'r4', bizId: 'b2', updatedAt: '2026-02-01' }); // under a private business: stays private
+    st.businesses.push({ id: 'b3', updatedAt: '2026-02-01' }); st.records.push({ id: 'r5', bizId: 'b3', updatedAt: '2026-02-01' }); // new business: shared
+    const pend = CL.pending(CL.toItems(st, priv), '', {}).map(i => i.id).sort().join(',');
+    return ids === 'b2,g2,r3' && all === 7 && pend === 'b3,r5';
+  });
+  await t('同期', '大きすぎるデータは古い版を減らして送る（収まらなければ送らない）', () => {
+    const versions = Array.from({ length: 30 }, (_, i) => ({ v: i, text: 'あ'.repeat(20000) }));
+    const it = { id: 'd', kind: 'doc', json: JSON.stringify({ bizId: 'b', key: 'swot', doc: { _versions: versions } }), updatedAt: 'x' };
+    const fit = CL.fitItem(it);
+    const big = { id: 'r', kind: 'rec', json: JSON.stringify({ note: 'x'.repeat(1000000) }), updatedAt: 'x' };
+    const small = { id: 's', kind: 'rec', json: '{"a":1}', updatedAt: 'x' };
+    const fv = fit && JSON.parse(fit.json).doc._versions;
+    return fit && CL.byteSize(fit.json) <= 900000 && fv.length < 30 && fv[0].v === 0 && CL.fitItem(big) === null && CL.fitItem(small) === small;
+  });
+  await t('同期', '新しい組織はアプリから作れない（招待制）', async () => { try { await CL.createOrg('x'); return false; } catch (e) { return true; } });
 
   // ---------- Integration (§25) ----------
   let A, B, res, kpi, init, cand, iss, hyp, exp;

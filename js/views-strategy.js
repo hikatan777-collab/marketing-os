@@ -44,7 +44,7 @@
         doc.criteria.map((c, ci) => {
           const w = h('select', { style: { width: '64px' } }, [0, 1, 2, 3].map(n => h('option', { value: n, selected: (U.num(c.weight) ?? 1) === n }, '×' + n)));
           w.addEventListener('change', () => { c.weight = Number(w.value); save(); refresh(); });
-          return h('tr', h('th', c.label, ci >= DEFAULT_CRITERIA.length ? h('button.btn.sm.ghost', { on: { click: () => { doc.criteria.splice(ci, 1); save(); M.render(); } } }, '×') : null), h('td', w),
+          return h('tr', h('th', c.label, ci >= DEFAULT_CRITERIA.length ? h('div', UI.delBtn(c.label, () => { const k = doc.criteria.indexOf(c); if (k >= 0) doc.criteria.splice(k, 1); save(); M.render(); }, { note: 'この評価軸と、各セグメントにつけた点数は使われなくなります。' })) : null), h('td', w),
             segs.map(sg => {
               doc.scores[sg.id] = doc.scores[sg.id] || {}; doc.reasons[sg.id] = doc.reasons[sg.id] || {};
               const s = h('select', h('option', { value: '' }, '—'), [1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: U.num(doc.scores[sg.id][c.id]) === n }, n)));
@@ -166,7 +166,7 @@
         h('tbody', doc.points.map((p, i) => {
           const nx = h('input.cell', { type: 'number', step: '0.5', min: -5, max: 5, value: p.x.toFixed(1) }); nx.addEventListener('change', () => { p.x = Math.max(-5, Math.min(5, Number(nx.value) || 0)); save(); draw(); });
           const ny = h('input.cell', { type: 'number', step: '0.5', min: -5, max: 5, value: p.y.toFixed(1) }); ny.addEventListener('change', () => { p.y = Math.max(-5, Math.min(5, Number(ny.value) || 0)); save(); draw(); });
-          return h('tr', h('td', p.own ? h('b', p.label + '（自社）') : (p.ref ? UI.recordLink(p.ref) : p.label)), h('td', { style: { width: '90px' } }, nx), h('td', { style: { width: '90px' } }, ny), h('td', h('button.btn.sm.ghost', { on: { click: () => { doc.points.splice(i, 1); save(); draw(); drawTable(); } } }, '削除')));
+          return h('tr', h('td', p.own ? h('b', p.label + '（自社）') : (p.ref ? UI.recordLink(p.ref) : p.label)), h('td', { style: { width: '90px' } }, nx), h('td', { style: { width: '90px' } }, ny), h('td', UI.delBtn(p.label + (p.own ? '（自社）' : ''), () => { const k = doc.points.indexOf(p); if (k >= 0) doc.points.splice(k, 1); save(); draw(); drawTable(); })));
         })))));
     };
     const axisIn = (arr, i, ph) => { const e = h('input', { type: 'text', value: arr[i], placeholder: ph }); e.addEventListener('input', () => { arr[i] = e.value; save(); draw(); }); return e; };

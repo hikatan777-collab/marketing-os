@@ -51,7 +51,14 @@
   };
   const fmt = (v, dec) => (v == null ? '—' : U.fmt(v, { digits: dec, fixed: dec > 0 }));
   const igUrl = (u) => 'https://www.instagram.com/' + encodeURIComponent(String(u).replace(/^@/, '').trim()) + '/';
-  const mapsUrl = (t) => t.data.mapsUrl || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(S.titleOf(t));
+  // "📍 マップ" button: the registered URL only if it is an http(s) address (never "javascript:..."); not registered
+  // -> a Google Maps search by name; anything else is shown as plain text
+  const mapsLink = (t, label) => {
+    const raw = String(t.data.mapsUrl || '').trim();
+    const url = raw ? UI.safeUrl(raw) : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(S.titleOf(t));
+    return url ? h('a.btn.sm', { href: url, target: '_blank', rel: 'noopener' }, label)
+      : h('span.small.muted', { title: 'GoogleマップのURLは https:// から始まる形で登録してください' }, label + '（URLの形式が正しくありません）');
+  };
   const ADVICE = {
     gRating: '低い評価の口コミへの返信、来店後のフォロー、不満の原因（待ち時間・接客など）の改善',
     gReviews: '来店・購入後に口コミをお願いする（QRコード、レシート、LINE・メール）',
@@ -77,7 +84,7 @@
         h('p.small.muted', '「📍マップ」「📷インスタ」で各社のページを別のタブで開き、見ながら入力します。うすい数字は前回の記録です。変わった項目だけ入力すれば大丈夫です（空欄の項目は、比較のときに前回の数字を使います。0とは扱いません）。平均いいね・コメント数は、直近9件くらいの投稿の平均の目安で十分です。'),
         h('div.table-wrap', h('table.tbl.bench-bulk', h('thead', h('tr', h('th', '対象'), M.BENCH_METRICS.map(([, l]) => h('th.num', l)))),
           h('tbody', rows.map(r => h('tr', h('td', h('b', S.titleOf(r.t)), ' ', UI.badge(r.t.data.kind || '競合', r.t.data.kind === '自社' ? 'info' : ''),
-            h('div.row', { style: { gap: '4px', marginTop: '4px' } }, h('a.btn.sm', { href: mapsUrl(r.t), target: '_blank', rel: 'noopener' }, '📍マップ'), r.t.data.igUsername ? h('a.btn.sm', { href: igUrl(r.t.data.igUsername), target: '_blank', rel: 'noopener' }, '📷インスタ') : null),
+            h('div.row', { style: { gap: '4px', marginTop: '4px' } }, mapsLink(r.t, '📍マップ'), r.t.data.igUsername ? h('a.btn.sm', { href: igUrl(r.t.data.igUsername), target: '_blank', rel: 'noopener' }, '📷インスタ') : null),
             r.prev ? h('div.small.muted', '前回：' + r.prev.date) : h('div.small.muted', '記録なし')),
             r.inputs.map(i => h('td.num', i)))))))),
       foot: [h('span'), h('div.row', h('button.btn', { on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { on: { click: () => {
@@ -116,7 +123,7 @@
       const x = lt[t.id]; const own = t.data.kind === '自社';
       return h('div.card.bench-card' + (own ? '.own' : ''),
         h('div.row', { style: { justifyContent: 'space-between' } }, h('div', h('b', { style: { cursor: 'pointer' }, on: { click: () => UI.openRecord(t.id) } }, S.titleOf(t)), ' ', UI.badge(own ? '自社' : '競合', own ? 'info' : '')),
-          h('div.row', { style: { gap: '4px' } }, h('a.btn.sm', { href: mapsUrl(t), target: '_blank', rel: 'noopener' }, '📍 マップ'), t.data.igUsername ? h('a.btn.sm', { href: igUrl(t.data.igUsername), target: '_blank', rel: 'noopener' }, '📷 インスタ') : null)),
+          h('div.row', { style: { gap: '4px' } }, mapsLink(t, '📍 マップ'), t.data.igUsername ? h('a.btn.sm', { href: igUrl(t.data.igUsername), target: '_blank', rel: 'noopener' }, '📷 インスタ') : null)),
         x ? h('div.bench-nums', B.METRICS.filter(([k]) => x.last[k] != null).map(([k, l, , dec]) => h('div', h('span.small.muted', l.replace(/^(Googleの|インスタの)/, (m0) => (m0 === 'Googleの' ? 'G ' : 'IG '))), h('b', fmt(x.last[k], dec)), delta(x.last[k], x.prev?.[k], dec))),
           h('div.small.muted', { style: { gridColumn: '1 / -1' } }, '記録：' + x.date + '（' + x.count + '回）'))
           : h('p.small.muted', 'まだ数字の記録がありません。'));
