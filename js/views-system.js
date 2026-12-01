@@ -30,6 +30,7 @@
     const sizeBox = h('span.small.muted');
     if (navigator.storage?.estimate) navigator.storage.estimate().then(e => { sizeBox.textContent = '使用量 約' + (e.usage / 1024 / 1024).toFixed(1) + 'MB / 上限 約' + (e.quota / 1024 / 1024 / 1024).toFixed(1) + 'GB'; });
     return h('div', UI.pageHead('設定'),
+      M.Auth?.current() ? h('div.card', { style: { marginBottom: '14px' } }, h('h2', 'ログイン中のGoogleアカウント'), M.Auth.accountBody()) : null,
       h('div.card', h('h2', '表示'), h('div.form-grid',
         h('div.field', h('label.fl', 'テーマ'), theme),
         h('div.field', h('label.fl', '表示名'), (() => { const i = h('input', { type: 'text', value: st.userName || '', placeholder: 'このPC内のみで使用' }); i.addEventListener('change', () => { S.setSetting('userName', i.value.trim()); M.render(); }); return i; })()),

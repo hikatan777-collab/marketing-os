@@ -156,6 +156,32 @@
     S.removeBiz(b.id);
   }
 
+  // ---------- Google login (js/auth.js) ----------
+  {
+    const A = M.Auth, G = M.Google;
+    await t('ログイン', 'アカウントごとにデータの保存場所が分かれる（最初の人は今までのデータ、大文字小文字は区別しない）', () =>
+      A.dbNameFor('Owner@example.com', 'owner@example.com') === 'marketing-os' &&
+      A.dbNameFor('friend@example.com', 'owner@example.com') !== 'marketing-os' &&
+      A.dbNameFor('friend@example.com', 'owner@example.com') === A.dbNameFor('FRIEND@example.com', 'owner@example.com') &&
+      A.dbNameFor('a@example.com', 'owner@example.com') !== A.dbNameFor('b@example.com', 'owner@example.com'));
+    await t('ログイン', 'テスト画面ではログイン画面を出さない（テスト専用DBのため）', () => A.required() === false);
+    await t('ログイン', '別のアカウントのGoogleトークンは使わない（連動が2つのアカウントで混ざらない）', () => {
+      const keep = { u: localStorage.getItem('mos-user'), t: localStorage.getItem('mos-google-token') };
+      try {
+        localStorage.setItem('mos-user', JSON.stringify({ email: 'me@example.com' }));
+        localStorage.setItem('mos-google-token', JSON.stringify({ token: 'x', exp: Date.now() + 3600e3, scopes: G.SCOPES.id, email: 'other@example.com' }));
+        G.clear(); localStorage.setItem('mos-google-token', JSON.stringify({ token: 'x', exp: Date.now() + 3600e3, scopes: G.SCOPES.id, email: 'other@example.com' }));
+        const refused = G.token(G.SCOPES.id) === null;
+        localStorage.setItem('mos-google-token', JSON.stringify({ token: 'y', exp: Date.now() + 3600e3, scopes: G.SCOPES.id, email: 'ME@example.com' }));
+        return refused && G.token(G.SCOPES.id) === 'y';
+      } finally {
+        G.clear();
+        keep.u == null ? localStorage.removeItem('mos-user') : localStorage.setItem('mos-user', keep.u);
+        if (keep.t != null) localStorage.setItem('mos-google-token', keep.t);
+      }
+    });
+  }
+
   await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];

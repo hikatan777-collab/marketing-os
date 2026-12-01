@@ -78,8 +78,12 @@
     const mode = S.currentBiz()?.data.mode;
     const notes = M.notifications();
     const bell = h('button.btn.ghost.icon-btn', { title: '通知', 'aria-label': '通知 ' + notes.length + '件', on: { click: () => showNotifications(notes) } }, '🔔', notes.length ? h('span.dot', notes.length) : null);
-    const user = S.settings().userName || '';
-    const prof = h('button.btn.ghost.icon-btn', { title: 'プロフィール', on: { click: async () => { const n = await M.prompt('プロフィール', '表示名（このPC内のみ）', user); if (n !== null) { S.setSetting('userName', n); M.render(); } } } }, h('span.avatar', (user || 'U').slice(0, 1)));
+    const acct = M.Auth?.current();
+    const user = S.settings().userName || acct?.name || '';
+    const prof = h('button.btn.ghost.icon-btn', { title: acct ? 'アカウント：' + acct.email : 'プロフィール', on: { click: async () => {
+      if (acct) return M.modal({ kind: 'dialog', title: 'アカウント', body: M.Auth.accountBody() });
+      const n = await M.prompt('プロフィール', '表示名（このPC内のみ）', user); if (n !== null) { S.setSetting('userName', n); M.render(); }
+    } } }, acct?.picture ? h('img.avatar', { src: acct.picture, alt: '', referrerpolicy: 'no-referrer' }) : h('span.avatar', (user || acct?.email || 'U').slice(0, 1)));
     el.append(...[
       h('button.btn.ghost.icon-btn.menu-btn', { 'aria-label': 'メニュー', on: { click: () => document.getElementById('sidebar').classList.toggle('open') } }, '☰'),
       h('button.btn.ghost.icon-btn.collapse-btn', { title: 'サイドバーの開閉', 'aria-label': 'サイドバーの開閉', on: { click: () => { S.setSetting('navCollapsed', !S.settings().navCollapsed); M.applyTheme(); } } }, '⇤'),
@@ -192,6 +196,12 @@
 
   (async function boot() {
     const main = document.getElementById('main');
+    // Google login is required (js/auth.js). Each account uses its own database on this device.
+    if (M.Auth?.required()) {
+      const u = M.Auth.current();
+      if (!u) { M.Auth.showLogin(); return; }
+      await M.Auth.chooseDatabase(u);
+    }
     main.appendChild(h('div.empty', h('div.spinner'), '読み込み中…'));
     await S.load();
     if (S.settings().apiKey || S.settings().aiPanelOpen) { S.setSetting('apiKey', ''); S.setSetting('aiPanelOpen', false); } // AI features were removed

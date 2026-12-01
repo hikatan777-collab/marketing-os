@@ -94,7 +94,9 @@ window.MOS = window.MOS || {};
   M.emit = (ev, data) => (listeners[ev] || []).forEach(fn => { try { fn(data); } catch (e) { console.error(e); } });
 
   // ---------- IndexedDB persistence ----------
-  const DB_NAME = window.MOS_DB_NAME || 'marketing-os', DB_VER = 1; // tests use a separate database
+  let DB_NAME = window.MOS_DB_NAME || 'marketing-os'; const DB_VER = 1; // tests use a separate database
+  // each signed-in Google account gets its own database on a shared device (js/auth.js decides the name)
+  M.setDatabase = (name) => { if (!window.MOS_DB_NAME && name) DB_NAME = name; };
   let idb = null;
   function openDB() {
     return new Promise((res) => {
@@ -155,7 +157,7 @@ window.MOS = window.MOS || {};
     let saved = await idbGet('kv', 'state');
     if (!saved) { try { const ls = localStorage.getItem(DB_NAME + '-state'); if (ls) saved = JSON.parse(ls); } catch (e) { } }
     if (!idb) S.persistMode = 'localstorage';
-    if (saved) state = migrate(saved);
+    state = saved ? migrate(saved) : blankState(); // (can be called again after switching the database)
     S.ready = true;
   };
   function migrate(s) {
@@ -385,12 +387,12 @@ window.MOS = window.MOS || {};
     back.appendChild(box); root.appendChild(back);
     return { close, el: box };
   };
-  M.confirm = (msg, okLabel = 'OK', danger = false) => new Promise(res => {
+  M.confirm = (msg, okLabel = 'OK', danger = false, cancelLabel = 'キャンセル') => new Promise(res => {
     let done = false;
     const m = M.modal({
       kind: 'dialog', title: '確認', body: h('p', { style: { whiteSpace: 'pre-wrap' } }, msg),
       foot: [h('span'), h('div.row',
-        h('button.btn', { on: { click: () => { done = true; m.close(); res(false); } } }, 'キャンセル'),
+        h('button.btn', { on: { click: () => { done = true; m.close(); res(false); } } }, cancelLabel),
         h('button.btn' + (danger ? '.danger' : '.primary'), { on: { click: () => { done = true; m.close(); res(true); } } }, okLabel))],
       onClose: () => { if (!done) res(false); }
     });

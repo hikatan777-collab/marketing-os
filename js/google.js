@@ -9,6 +9,7 @@
   G.CLIENT_ID = '15898318851-1oo03f453kdtare1f303vs7fde2mdd1t.apps.googleusercontent.com';
   const A = 'https://www.googleapis.com/auth/';
   G.SCOPES = {
+    id: ['openid', A + 'userinfo.email', A + 'userinfo.profile'], // who is signed in (login screen)
     drive: [A + 'drive.file'], // only files this app created
     apps: [
       A + 'calendar.app.created',            // the app's own calendar "Marketing OS" and its events
@@ -30,6 +31,8 @@
   G.token = (need = []) => {
     const t = read();
     if (!t || !(t.exp > Date.now() + 60000)) return null;
+    const me = M.Auth?.current();
+    if (me && t.email && t.email.toLowerCase() !== me.email.toLowerCase()) return null; // token of another account
     return need.every(s => (t.scopes || []).includes(s)) ? t.token : null;
   };
   G.granted = (need) => { const t = read(); return !!t && need.every(s => (t.scopes || []).includes(s)); };
@@ -38,7 +41,7 @@
   // scopes this device currently uses (sync and/or Google apps)
   G.wanted = () => {
     const st = S.settings();
-    return [...(st.sync?.enabled ? G.SCOPES.drive : []), ...(st.gapps?.enabled ? G.SCOPES.apps : [])];
+    return [...G.SCOPES.id, ...(st.sync?.enabled ? G.SCOPES.drive : []), ...(st.gapps?.enabled ? G.SCOPES.apps : [])];
   };
 
   let gisP = null;
@@ -54,21 +57,29 @@
   };
 
   // Must run directly from a tap (the browser blocks the sign-in window otherwise)
-  G.authorize = (extra = []) => new Promise((res, rej) => {
+  // opts.selectAccount: show the account chooser (login screen). Otherwise Google is asked for the signed-in account
+  // (login_hint) and a token for any other account is refused, so sync / calendar never mix two accounts.
+  G.authorize = (extra = [], opts = {}) => new Promise((res, rej) => {
     if (!window.google?.accounts?.oauth2) { G.loadGIS().catch(() => { }); return rej(new Error('Googleのログイン部品を準備しています。数秒後にもう一度押してください')); }
     const scopes = [...new Set([...G.wanted(), ...extra])];
-    if (!scopes.length) return rej(new Error('Googleとの連携がオンになっていません'));
+    const me = M.Auth?.current();
     const client = google.accounts.oauth2.initTokenClient({
-      client_id: G.CLIENT_ID, scope: scopes.join(' '), include_granted_scopes: true, prompt: '',
-      callback: (r) => {
+      client_id: G.CLIENT_ID, scope: scopes.join(' '), include_granted_scopes: true,
+      prompt: opts.selectAccount ? 'select_account' : '', hint: !opts.selectAccount && me ? me.email : undefined,
+      callback: async (r) => {
         if (r.error) return rej(new Error('Googleへのログインに失敗しました（' + (r.error_description || r.error) + '）'));
         const granted = String(r.scope || '').split(/\s+/).filter(Boolean);
-        mem = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scopes: granted };
+        let info = null;
+        try { info = await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + r.access_token } })).json(); } catch (e) { }
+        if (!opts.selectAccount && me && info?.email && info.email.toLowerCase() !== me.email.toLowerCase()) {
+          return rej(new Error('ログイン中のアカウント（' + me.email + '）とは別のGoogleアカウント（' + info.email + '）が選ばれました。' + me.email + ' を選んでください'));
+        }
+        mem = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scopes: granted, email: info?.email || me?.email || '' };
         try { localStorage.setItem(KEY, JSON.stringify(mem)); localStorage.removeItem(OLD_KEY); } catch (e) { }
         const missing = extra.filter(s => !granted.includes(s));
         if (missing.length) return rej(new Error('一部の許可が得られませんでした。もう一度押して、すべての項目にチェックを入れて許可してください'));
         M.emit('google-auth');
-        res(r.access_token);
+        res(opts.withInfo ? { token: r.access_token, info } : r.access_token);
       },
       error_callback: (e) => rej(new Error(e?.type === 'popup_closed' ? 'ログイン画面が閉じられました' : e?.type === 'popup_failed_to_open' ? 'ログイン画面を開けませんでした（ポップアップがブロックされた可能性があります）' : 'Googleへのログインに失敗しました')),
     });
