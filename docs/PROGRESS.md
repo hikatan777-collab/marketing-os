@@ -12,7 +12,7 @@
 - **動いている外部連携**：GitHub Pages、Firebase（Firestore・Auth、Spark）、Googleログイン、Googleドライブ同期（個人利用時）、Googleカレンダー・ToDo・Gmail（各自がオンにした場合）
 - **止めているもの**：インスタ自動取得（`js/instagram.js` の `IG.APP_ID` が空。Meta 開発者登録の SMS 認証が届かず未完了。認証できたら Meta アプリを作り APP_ID を設定し、`ig-callback.html` のURLをリダイレクトURIに登録）
 - **未実装の候補**：Googleマップ自動取得（Places API・請求先登録が必要）、GA4・サーチコンソール・広告の自動取り込み、週次・月次レポート
-- **やりかけの作業**：なし（gh のログイン `gh auth login` は利用者が実行する）
+- **やりかけの作業**：なし（gh は hikatan777-collab でログイン済み）
 - **注意**：本物の組織データでの動作確認は最小限に。確認用データは必ず消す（docs/DEV_RULES.md）
 - **開発環境**：PC 共通の設定あり（D-21）。コミット前の機密チェック、公開ごとのタグ、スキル `/release` `/handoff` `/new-app`、点検役 `reviewer`
 
