@@ -142,6 +142,75 @@
       return r.unit === 2180 && r.beUnits === 207 && rows.length === 2 && d.cost === 3200 && d.varCost === 600
         && mixed.length === 2 && mixed[1].kind === 'var' && mixed[1].unitPrice === 300 && Mo.counter('1セット') === 'セット' && Mo.counter('') === '個';
     });
+    // ---- 面積で計算（1㎡あたりの単価 × 1件あたりの面積） ----
+    await t('お金の計算', '面積で計算：販売価格＝単価×1件あたりの面積、販売単位は「1件（30㎡）」（自分で書いた単位はそのまま）', () => {
+      const d = Mo.applyArea({ priceMode: 'area', unitRate: 3500, areaPerSale: 30 });
+      const own = Mo.applyArea({ priceMode: 'area', areaUnit: '坪', unitRate: 10000, areaPerSale: 2.5, priceUnit: '1現場' });
+      const re = Mo.applyArea({ priceMode: 'area', unitRate: 3500, areaPerSale: 40, priceUnit: '1件（30㎡）' });
+      return d.price === 105000 && d.priceUnit === '1件（30㎡）' && Mo.areaPrice(d).price === 105000
+        && own.price === 25000 && own.priceUnit === '1現場' && re.priceUnit === '1件（40㎡）' && near(Mo.areaPrice({ unitRate: 0.1, areaPerSale: 3 }).price, 0.3, 1e-9)
+        && Mo.counter('1件（30㎡）') === '件' && Mo.counter('1現場') === '現場' && Mo.counter('1式', '件') === '件';
+    });
+    await t('お金の計算', '「㎡あたり」の行の金額＝数量（空欄は1）×単価×1件あたりの面積（面積が空欄なら null）', () => {
+      const L = { qty: 2, unitPrice: 100, perArea: true };
+      return M.UI.lineAmount(L, { area: 30 }) === 6000 && M.UI.lineAmount({ unitPrice: 120, perArea: true }, { area: 30 }) === 3600
+        && M.UI.lineAmount(L, { area: null }) === null && M.UI.lineAmount({ unitPrice: 100 }, { area: 30 }) === 100;
+    });
+    await t('お金の計算', '「1件あたり」と「㎡あたり」が混ざった内訳の合計が原価・変動費に入る', () => {
+      const tot = M.UI.linesTotal([{ unitPrice: 1000 }, { unitPrice: 120, perArea: true }, { qty: 2, unitPrice: 50, perArea: true }], { area: 30 });
+      const d = Mo.applyCostLines({ priceMode: 'area', unitRate: 5000, areaPerSale: 30 }, [
+        { name: '材料', unitPrice: 1500, perArea: true, kind: 'cost' }, { name: '養生', unitPrice: 5000, kind: 'cost' },
+        { name: '交通費', unitPrice: 3000, kind: 'var' }, { name: '廃材処理', unitPrice: 100, perArea: true, kind: 'var' }]);
+      return tot.total === 7600 && tot.count === 3 && d.cost === 50000 && d.varCost === 6000 && d.costLines[0].perArea === true && !('kind' in d.costLines[0]);
+    });
+    await t('お金の計算', '面積で計算：1㎡あたり残るお金＝1件あたり残るお金÷1件あたりの面積', () => {
+      const r = Mo.calc({ priceMode: 'area', unitRate: 5000, areaPerSale: 30, cost: 60000, varCost: 15000 });
+      return r.price === 150000 && r.unit === 75000 && r.perAreaUnit === 2500 && near(r.pct, 50) && r.areaMode === true && r.areaUnit === '㎡'
+        && Mo.calc({ price: 5000, cost: 3000 }).perAreaUnit === null;
+    });
+    await t('お金の計算', '面積で計算：黒字ラインと目標利益を件数と㎡（件数×1件あたりの面積）で出す', () => {
+      const r = Mo.calc({ priceMode: 'area', unitRate: 5000, areaPerSale: 30, cost: 60000, varCost: 15000, fixedCost: 600000, profitTarget: 300000 });
+      const r2 = Mo.calc({ priceMode: 'area', unitRate: 5000, areaPerSale: 30, cost: 60000, varCost: 15000, fixedCost: 610000 });
+      return r.beUnits === 8 && r.beArea === 240 && r.targetUnits === 12 && r.targetArea === 360 && r2.beUnits === 9 && r2.beArea === 270 && r2.targetArea === null;
+    });
+    await t('お金の計算', '面積で計算：単価・面積が空欄なら0にせず null と足りない項目を出す（入力済みの販売価格は消さない）', () => {
+      const d = Mo.applyArea({ priceMode: 'area', unitRate: 5000, price: 80000 });
+      const r = Mo.calc(d);
+      const c = Mo.applyCostLines({ priceMode: 'area', unitRate: 5000 }, [{ name: '材料', unitPrice: 1500, perArea: true, kind: 'cost' }, { name: '養生', unitPrice: 5000, kind: 'cost' }]);
+      const rc = Mo.calc(c);
+      const none = Mo.calc({ priceMode: 'area' });
+      return d.price === 80000 && r.price === null && r.unit === null && r.perAreaUnit === null && r.missing.join() === '1件あたりの面積,原価'
+        && c.cost === null && rc.missing.join() === '1件あたりの面積' && none.missing.join() === '単価,1件あたりの面積,原価' && rc.beArea === null;
+    });
+    await t('お金の計算', '「1ついくら」では「㎡あたり」の印を無視する（数量×単価。古いデータもそのまま）', () => {
+      const rows = [{ name: '材料', unitPrice: 1500, perArea: true, kind: 'cost' }, { name: '養生', unitPrice: 5000, kind: 'cost' }];
+      const u = Mo.applyCostLines({ areaPerSale: 30 }, rows.map(r => Object.assign({}, r)));
+      const back = Mo.applyCostLines({ priceMode: 'area', unitRate: 5000, areaPerSale: 30 }, rows.map(r => Object.assign({}, r)));
+      const before = back.cost;
+      back.priceMode = 'unit'; Mo.applyArea(back);
+      const old = Mo.calc({ price: 5980, cost: 3200, varCost: 600, fixedCost: 450000 });
+      return u.cost === 6500 && before === 50000 && back.cost === 6500 &&M.UI.linesTotal(rows).total === 6500 && old.unit === 2180 && old.areaMode === false && old.beArea === null;
+    });
+    await t('お金の計算', '事業管理のカードで「面積で計算」を選ぶと、販売価格・1㎡あたり・㎡の黒字ラインを表示する', async () => {
+      const b = S.createBiz({ name: '面積テスト', cost: 60000, varCost: 15000, fixedCost: 600000 });
+      S.setCurrentBiz(b.id);
+      location.hash = '#/business'; await sleep(200);
+      const card = document.getElementById('main').querySelector('.money-card');
+      const btn = card && [...card.querySelectorAll('.money-mode button')].find(x => x.textContent === '面積で計算');
+      if (btn) btn.click();
+      const set = (label, v) => { const el = card.querySelector('input[aria-label="' + label + '"]'); if (el) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } return !!el; };
+      const ok1 = set('単価（円/㎡）', '5000');
+      const mid = card ? card.innerText : '';
+      const ok2 = set('1件あたりの面積（標準・㎡）', '30');
+      const txt = card ? card.innerText : '';
+      const perSel = card.querySelector('select.lines-per');
+      await sleep(500);
+      const saved = S.businesses().find(x => x.id === b.id)?.data || {};
+      S.removeBiz(b.id);
+      return !!btn && ok1 && ok2 && /1件あたりの面積/.test(mid) && /—/.test(mid) && /¥150,000/.test(txt) && /1㎡あたり\s*¥2,500/.test(txt)
+        && /月に\s*8件/.test(txt) && /240㎡/.test(txt) && perSel === null
+        && saved.priceMode === 'area' && saved.price === 150000 && saved.unitRate === 5000 && saved.areaPerSale === 30 && saved.priceUnit === '1件（30㎡）' && saved.areaUnit === '㎡';
+    });
     await t('お金の計算', '事業管理にカードが表示され、入力するとすぐ計算し直す', async () => {
       const b = S.createBiz({ name: 'お金カードテスト', price: 5000, cost: 3000, varCost: 500, fixedCost: 150000, profitTarget: 150000 });
       S.setCurrentBiz(b.id);

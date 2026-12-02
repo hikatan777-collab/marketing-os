@@ -728,6 +728,17 @@ table.list-tbl tr:focus-visible { outline: 2px solid var(--primary); outline-off
 .money-cert-grid { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .money-cert-item { display: inline-flex; align-items: center; gap: 6px; }
 .money-cert-item select.cert { width: 92px; font-size: 12px; }
+/* 値段の決め方（1ついくら／面積で計算）と自動計算の販売価格 */
+.money-card .tabs.money-mode { margin-bottom: var(--sp-3); }
+.money-auto { min-height: 38px; display: flex; align-items: center; padding: 6px 10px; background: var(--surface-2); border-radius: 8px; }
+.money-auto > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.money-auto-val { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.money-auto-val.unmeasured { color: var(--text-3); }
+.money-be-area { margin-top: 2px; }
+.money-be-area b { font-size: 17px; color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+/* 「㎡あたり」などの選択（面積で計算のときだけ、内訳の行に出る） */
+.lines-row select.lines-per { width: 100%; min-width: 0; font-size: 12.5px; }
+.lines.with-kind.with-per .lines-head, .lines.with-kind.with-per .lines-row { grid-template-columns: minmax(90px, 1.6fr) minmax(150px, 1.3fr) 116px 60px 76px 96px 88px 40px; }
 /* 狭いカード（スマホ・ドロワー内など）では内訳の行を縦に積む */
 @container (max-width: 820px) {
   .money-card .lines-head { display: none; }
@@ -741,11 +752,16 @@ table.list-tbl tr:focus-visible { outline: 2px solid var(--primary); outline-off
   .money-card .lines.simple .lines-head { display: grid; }
   .money-card .lines.simple .lines-head, .money-card .lines.simple .lines-row { grid-template-columns: minmax(0, 1fr) 112px 44px; padding: 0; border: 0; }
   .money-card .lines.simple .lines-row input:first-child { grid-column: auto; }
+  /* 面積で計算：1段目＝品目、2段目＝種類・かかり方、3段目＝数量・単位・単価・金額・✕ */
+  .money-card .lines.with-kind.with-per .lines-row input:first-child { grid-column: 1 / -1; }
+  .money-card .lines.with-per .lines-row select.lines-kind { grid-column: span 3; }
+  .money-card .lines.with-per .lines-row select.lines-per { grid-column: span 2; }
 }
 /* スマホ幅：縦に積む（品目・種類は1行ずつ、その下に2列） */
 @container (max-width: 480px) {
   .money-card .lines .lines-row, .money-card .lines.with-kind .lines-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .money-card .lines.with-kind .lines-row input:first-child, .money-card .lines-row select.lines-kind { grid-column: 1 / -1; }
+  .money-card .lines.with-per .lines-row select.lines-kind, .money-card .lines.with-per .lines-row select.lines-per { grid-column: 1 / -1; }
   .money-card .lines-row .lines-amt { text-align: left; }
   .money-card .money-grid { grid-template-columns: 1fr; }
 }

@@ -178,24 +178,32 @@
 
   // ---------- Field inputs ----------
   // Breakdown lines (内訳): [{name, qty, unit, unitPrice}] → amount = qty × unitPrice. Blank qty counts as 1; a line without a unit price is not counted
-  UI.lineAmount = (l) => { const p = U.num(l?.unitPrice); if (p == null) return null; const q = U.isBlank(l.qty) ? 1 : U.num(l.qty); return q == null ? null : q * p; };
-  UI.linesTotal = (lines) => {
-    const amounts = (Array.isArray(lines) ? lines : []).map(UI.lineAmount).filter(a => a != null);
+  // area = { area } (js/money.js 「面積で計算」): a line with perArea: true is also × area (area blank → null, not 0).
+  // Without area (「1ついくら」), perArea is ignored.
+  UI.lineAmount = (l, area) => {
+    const p = U.num(l?.unitPrice); if (p == null) return null;
+    const q = U.isBlank(l.qty) ? 1 : U.num(l.qty); if (q == null) return null;
+    if (l.perArea && area && typeof area === 'object') { const a = U.num(area.area); return a == null ? null : q * p * a; }
+    return q * p;
+  };
+  UI.linesTotal = (lines, area) => {
+    const amounts = (Array.isArray(lines) ? lines : []).map(l => UI.lineAmount(l, area)).filter(a => a != null);
     return amounts.length ? { total: amounts.reduce((a, b) => a + b, 0), count: amounts.length } : null;
   };
   // fd.kinds = [[value, label], …] adds a 種類 select to each row (row.kind; js/money.js splits 原価 / 変動費).
   // fd.simple = only 項目 + 金額 (e.g. monthly fixed costs; the amount is stored as unitPrice with qty blank = 1).
   // fd.totalText(rows) replaces the 合計 text, fd.totalLabel its label.
+  // fd.per = { label: '㎡あたり', area } adds a かかり方 select (1件あたり／㎡あたり → row.perArea) and multiplies those rows by area.
   UI.linesInput = (value, set, fd = {}) => {
     let rows = Array.isArray(value) ? U.clone(value) : [];
-    const kinds = fd.kinds || null, simple = !!fd.simple;
-    const wrap = h('div.lines' + (kinds ? '.with-kind' : '') + (simple ? '.simple' : ''));
+    const kinds = fd.kinds || null, simple = !!fd.simple, per = !simple && fd.per ? fd.per : null;
+    const wrap = h('div.lines' + (kinds ? '.with-kind' : '') + (per ? '.with-per' : '') + (simple ? '.simple' : ''));
     if (kinds) rows.forEach(r => { if (!r.kind) r.kind = kinds[0][0]; });
     const emit = () => { const clean = rows.filter(r => !U.isBlank(r.name) || !U.isBlank(r.qty) || !U.isBlank(r.unit) || !U.isBlank(r.unitPrice)); set(clean.length ? U.clone(clean) : null); };
     const draw = () => {
       wrap.innerHTML = '';
       const total = h('b');
-      const showTotal = () => { if (fd.totalText) { total.textContent = fd.totalText(rows); return; } const t = UI.linesTotal(rows); total.textContent = t ? U.yen(t.total) : '—'; };
+      const showTotal = () => { if (fd.totalText) { total.textContent = fd.totalText(rows); return; } const t = UI.linesTotal(rows, per || undefined); total.textContent = t ? U.yen(t.total) : '—'; };
       const cell = (r, k, ph, opt = {}) => {
         const el = h('input', { type: 'text', value: r[k] ?? '', placeholder: ph, 'aria-label': opt.aria || ph, inputmode: opt.num ? 'decimal' : null });
         el.addEventListener('input', () => { const raw = el.value.trim(); r[k] = opt.num ? (raw === '' ? null : (U.num(raw) ?? raw)) : el.value; amt(); showTotal(); emit(); });
@@ -206,18 +214,23 @@
         s.addEventListener('change', () => { r.kind = s.value; showTotal(); emit(); });
         return s;
       };
+      const perSel = (r) => {
+        const s = h('select.lines-per', { 'aria-label': 'かかり方' }, [['', '1件あたり'], ['area', per.label]].map(([v, l]) => h('option', { value: v, selected: (r.perArea ? 'area' : '') === v }, l)));
+        s.addEventListener('change', () => { if (s.value === 'area') r.perArea = true; else delete r.perArea; amt(); showTotal(); emit(); });
+        return s;
+      };
       const amtEls = [];
-      const amt = () => amtEls.forEach(([r, el]) => { const a = UI.lineAmount(r); el.textContent = a == null ? '—' : U.yen(a); });
+      const amt = () => amtEls.forEach(([r, el]) => { const a = UI.lineAmount(r, per || undefined); el.textContent = a == null ? '—' : U.yen(a); });
       wrap.append(simple
         ? h('div.lines-head', h('span', '項目'), h('span', fd.amountHead || '金額（円）'), h('span'))
-        : h('div.lines-head', h('span', '品目'), kinds ? h('span', '種類') : null, h('span', '数量'), h('span', '単位'), h('span', '単価（円）'), h('span', '金額'), h('span')));
+        : h('div.lines-head', h('span', '品目'), kinds ? h('span', '種類') : null, per ? h('span', 'かかり方') : null, h('span', '数量'), h('span', '単位'), h('span', '単価（円）'), h('span', '金額'), h('span')));
       rows.forEach((r, i) => {
         const a = h('span.lines-amt');
         if (!simple) amtEls.push([r, a]);
         const del = h('button.btn.sm.ghost', { type: 'button', 'aria-label': 'この行を消す', title: 'この行を消す', on: { click: () => { rows.splice(i, 1); emit(); draw(); } } }, '✕');
         wrap.append(simple
           ? h('div.lines-row', cell(r, 'name', fd.namePh || '項目'), cell(r, 'unitPrice', '金額', { num: true, aria: fd.amountHead || '金額' }), del)
-          : h('div.lines-row', cell(r, 'name', fd.namePh || '品目（例：材料A）'), kinds ? kindSel(r) : null, cell(r, 'qty', '数量', { num: true }), cell(r, 'unit', '単位（例：個・kg・時間）'), cell(r, 'unitPrice', '単価', { num: true }), a, del));
+          : h('div.lines-row', cell(r, 'name', fd.namePh || '品目（例：材料A）'), kinds ? kindSel(r) : null, per ? perSel(r) : null, cell(r, 'qty', '数量', { num: true }), cell(r, 'unit', '単位（例：個・kg・時間）'), cell(r, 'unitPrice', '単価', { num: true }), a, del));
       });
       amt(); showTotal();
       wrap.append(h('div.lines-foot',
