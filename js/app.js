@@ -14,13 +14,13 @@
   M.RESEARCH_TYPES.forEach(t => { ROUTE_TYPE[t] = t; });
   const countFor = (route) => { if (!ROUTE_TYPE[route] || !S.currentBizId()) return null; return S.list(ROUTE_TYPE[route]).length || null; };
 
-  // Sidebar: numbered steps in marketing order. Accordion = only one group open at a time (less to scan).
+  // Sidebar: grouped by the 6 questions of the strategy map (M.NAV_MENU). Accordion = only one group open at a time (less to scan).
   M._navOpen = undefined;
   function renderSidebar() {
     const el = document.getElementById('sidebar');
     const cur = M.parseHash().name;
     const accordion = S.settings().navAccordion !== false;
-    const curGroup = (M.NAV.find(g => g.items.some(([r]) => r === cur)) || {}).group;
+    const curGroup = (M.navGroupOf(cur) || {}).group;
     if (M._navRoute !== cur) { M._navRoute = cur; if (curGroup) M._navOpen = curGroup; }
     const closed = S.settings().navClosed || {};
     const isOpen = (g) => accordion ? M._navOpen === g.group : !closed[g.group];
@@ -29,27 +29,49 @@
     const favs = S.currentBizId() ? S.listAll().filter(r => r.fav) : [];
     if (favs.length) el.appendChild(h('div.nav-group', h('div.nav-group-head', h('span', '★ お気に入り')), h('div.nav-items', favs.slice(0, 8).map(r => h('a.nav-item', { href: 'javascript:void 0', on: { click: () => UI.openRecord(r.id) } }, h('span', U.truncate(S.titleOf(r), 18)))))));
     const st = S.currentBiz() && M.phaseStatus ? M.phaseStatus().st : [];
-    const GROUP_PHASES = { RESEARCH: [1], ANALYSIS: [2], STRATEGY: [3], DESIGN: [4], OPERATION: [5, 6, 7], IMPROVEMENT: [8, 9, 10], KNOWLEDGE: [11] };
-    M.NAV.forEach(g => {
+    const GROUP_PHASES = { IMPROVEMENT: [8, 9, 10], KNOWLEDGE: [11] }; // old 12-step checks that still fit a menu group
+    let qDone = [];
+    try { if (S.currentBiz() && M.StrategyMap?.progress) qDone = M.StrategyMap.progress().steps.map(s => s.status === 'done'); } catch (e) { qDone = []; }
+    M.NAV_MENU.forEach(g => {
       if (g.section) el.appendChild(h('div.nav-section', g.section));
+      else if (g.divider) el.appendChild(h('div.nav-section', { 'aria-hidden': 'true' }));
+      if (g.direct) { // a single page (戦略マップ): a plain link at the top level
+        const [r, l] = g.items[0];
+        el.appendChild(h('div.nav-group' + (cur === r ? '.current' : ''), h('a.nav-group-head', { href: '#/' + r, 'aria-current': cur === r ? 'page' : null, on: { click: () => el.classList.remove('open') } },
+          h('span.ng-title', h('span.ng-icon', g.icon || ''), h('span', l)))));
+        return;
+      }
       const open = isOpen(g);
-      const done = GROUP_PHASES[g.group] && st.length && GROUP_PHASES[g.group].every(i => st[i]);
+      const done = g.q ? qDone[g.q - 1] : GROUP_PHASES[g.group] && st.length && GROUP_PHASES[g.group].every(i => st[i]);
       const grp = h('div.nav-group' + (open ? '' : '.closed') + (g.group === curGroup ? '.current' : ''));
-      const ph = GROUP_PHASES[g.group];
-      grp.appendChild(h('button.nav-group-head', { 'aria-expanded': String(open), title: g.group + (ph ? '（進め方の STEP ' + (ph[0] + 1) + (ph.length > 1 ? '〜' + (ph[ph.length - 1] + 1) : '') + '）' : ''), on: { click: () => {
+      grp.appendChild(h('button.nav-group-head', { 'aria-expanded': String(open), title: g.q ? '戦略マップの質問 ' + M.navTitle(g, true) + '「' + g.ask + '」に答えるページ' : '', on: { click: () => {
         if (accordion) { M._navOpen = open ? null : g.group; renderSidebar(); }
         else { closed[g.group] = !closed[g.group]; S.setSetting('navClosed', closed); grp.classList.toggle('closed'); }
       } } },
-        h('span.ng-title', g.step ? h('span.ng-step', g.step) : h('span.ng-icon', g.icon || ''), h('span', g.jp || g.group), h('span.ng-en', g.group)),
-        h('span.row', { style: { gap: '4px' } }, done ? h('span.ng-done', { title: 'この工程は完了の目安を満たしています' }, '✓') : null, open ? null : h('span.ng-count', g.items.length), h('span.chev', '▾'))));
+        h('span.ng-title', g.q ? h('span.ng-step', g.q) : h('span.ng-icon', g.icon || ''), h('span', g.jp)),
+        h('span.row', { style: { gap: '4px' } }, done ? h('span.ng-done', { title: g.q ? '戦略マップのこの質問は完了しています' : 'この工程は完了の目安を満たしています' }, '✓') : null, open ? null : h('span.ng-count', g.items.length), h('span.chev', '▾'))));
       grp.appendChild(h('div.nav-items', g.items.map(([r, l]) => { const c = countFor(r); return h('a.nav-item' + (cur === r ? '.active' : ''), { href: '#/' + r, 'aria-current': cur === r ? 'page' : null, on: { click: () => el.classList.remove('open') } }, h('span', l), c ? h('span.cnt', c) : null); })));
       el.appendChild(grp);
     });
-    el.appendChild(h('div.nav-foot', h('button.btn.sm.ghost', { on: { click: () => { S.setSetting('navAccordion', !accordion); M._navOpen = curGroup; renderSidebar(); } } }, accordion ? 'すべてのメニューを開く' : '選択中の工程だけ開く')));
+    el.appendChild(h('div.nav-foot', h('button.btn.sm.ghost', { on: { click: () => { S.setSetting('navAccordion', !accordion); M._navOpen = curGroup; renderSidebar(); } } }, accordion ? 'すべてのメニューを開く' : '選択中のメニューだけ開く')));
+  }
+
+  // Pages that answer one of the strategy map's 6 questions: "② 誰に「お客様は誰か」に答えるページ ← 戦略マップへ" (top)
+  // and ← previous question / next question → (bottom). Other pages keep the 12-step guide below.
+  function questionBar(name, where) {
+    const g = M.navGroupOf(name); if (!g || !g.q) return null;
+    if (where === 'top') return h('a.flow-crumb', { href: '#/flow', title: '戦略マップを開く' }, h('span.fc-step', { style: { whiteSpace: 'nowrap', flexShrink: '0' } }, M.navTitle(g, true)), h('span', '「' + g.ask + '」に答えるページ　', h('span.muted', '← 戦略マップへ')));
+    if (!S.currentBiz()) return null;
+    const qs = M.NAV_MENU.filter(x => x.q), prev = qs.find(x => x.q === g.q - 1), next = qs.find(x => x.q === g.q + 1);
+    return h('div.flow-next.no-print',
+      prev ? h('a.btn', { href: '#/' + prev.items[0][0] }, '← ' + M.navTitle(prev)) : h('span'),
+      h('a.small', { href: '#/flow' }, '戦略マップを見る'),
+      next ? h('a.btn.primary', { href: '#/' + next.items[0][0] }, '次は ' + M.navTitle(next) + ' →') : h('a.btn.primary', { href: '#/flow' }, '戦略マップに戻る →'));
   }
 
   // "where am I in the marketing flow" bar (top) and next-step navigation (bottom)
   function flowBar(name, where) {
+    const qb = questionBar(name, where); if (qb || M.navGroupOf(name)?.q) return qb;
     const i = M.FLOW_OF[name]; if (i == null || !S.currentBiz()) return null;
     const s = M.FLOW[i], prev = M.FLOW[i - 1], next = M.FLOW[i + 1];
     if (where === 'top') return h('a.flow-crumb', { href: '#/flow?more=1', title: 'マーケティングの進め方を見る' }, h('span.fc-step', 'STEP ' + s.n + ' / 12'), s.icon + ' ' + s.title);

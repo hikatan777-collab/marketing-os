@@ -84,9 +84,36 @@
     return [root, a, kpi(root, '客単価', '円', o.price), kpi(a, '新規のお客様', '人'), kpi(a, 'リピートのお客様', '人')];
   };
 
+  // ======================= months (local date, not UTC) =======================
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  Tr.thisMonth = (d = new Date()) => d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+  // '2026-11' / '2026/11' / '2026年11月' → '2026-11' (anything else, e.g. '2026Q4' → null)
+  Tr.normMonth = (p) => { const m = String(p ?? '').trim().match(/^(\d{4})[-/年.](\d{1,2})月?$/); return m && +m[2] >= 1 && +m[2] <= 12 ? m[1] + '-' + pad2(m[2]) : null; };
+
+  // ======================= targets per month =======================
+  // node.target = the basic target (every month). node.targets = { 'YYYY-MM': number | null } overrides one month
+  // (null = "this month: no target of its own → calculated"). A month without an override uses the basic target.
+  Tr.hasMonthTarget = (n, month) => hasOwn(n?.targets, month);
+  Tr.targetOf = (n, month) => (month && Tr.hasMonthTarget(n, month) ? n.targets[month] : n.target);
+  Tr.setTarget = (n, month, value, scope) => {
+    if (scope === 'month') { n.targets = Object.assign({}, n.targets, { [month]: value }); return; }
+    n.target = value;
+    if (Tr.hasMonthTarget(n, month)) { n.targets = Object.assign({}, n.targets); delete n.targets[month]; }
+    if (n.targets && !Object.keys(n.targets).length) delete n.targets;
+  };
+
+  // ======================= order among siblings =======================
+  // node.order (number) when the user moved it; nodes without order keep their place in the nodes array
+  Tr.sortSiblings = (list, all) => {
+    const idx = new Map((all || list).map((n, i) => [n, i]));
+    const key = (n) => (isNum(n.order) ? n.order : idx.get(n));
+    return list.slice().sort((a, b) => key(a) - key(b) || idx.get(a) - idx.get(b));
+  };
+
   // ======================= Goal tree: data =======================
   Tr.get = () => (S.hasDoc('goalTree') && (S.doc('goalTree').nodes || []).length ? S.doc('goalTree') : null);
-  Tr.save = (t) => S.saveDoc('goalTree', t);
+  Tr.save = (t) => { S.saveDoc('goalTree', t); Tr.syncKpis(t); };
   Tr.create = (key, opts) => {
     const t = S.hasDoc('goalTree') ? S.doc('goalTree') : { _versions: [] };
     t.nodes = Tr.makeTemplate(key, opts); t.template = key;
@@ -95,8 +122,19 @@
   };
   Tr.root = (t) => (t?.nodes || []).find(n => !n.parentId) || null;
   Tr.node = (t, id) => (t?.nodes || []).find(n => n.id === id) || null;
-  Tr.kids = (t, id) => (t?.nodes || []).filter(n => n.parentId === id);
+  Tr.kids = (t, id) => Tr.sortSiblings((t?.nodes || []).filter(n => n.parentId === id), t?.nodes);
   Tr.numKids = (t, id) => Tr.kids(t, id).filter(n => n.kind !== 'action');
+  // move a number left (-1) / right (+1) among its sibling numbers. Returns false at either end.
+  Tr.move = (t, id, dir) => {
+    const n = Tr.node(t, id); if (!n || !n.parentId) return false;
+    const sibs = Tr.numKids(t, n.parentId);
+    const i = sibs.indexOf(n), j = i + dir;
+    if (i < 0 || j < 0 || j >= sibs.length) return false;
+    sibs.forEach((s, k) => { s.order = k; });
+    sibs[i].order = j; sibs[j].order = i;
+    Tr.save(t);
+    return true;
+  };
   Tr.removeNode = (t, id) => {
     const gone = new Set([id]); let grew = true;
     while (grew) { grew = false; t.nodes.forEach(n => { if (n.parentId && gone.has(n.parentId) && !gone.has(n.id)) { gone.add(n.id); grew = true; } }); }
@@ -118,16 +156,70 @@
     const auto = M.Fin.actualsByMonth(S.list('actual'))[month] || {};
     return M.Fin.plRow(pl?.data || {}, auto).act.sales;
   };
-  // targets and actuals of every node (actuals: typed for the month, the root's sales automatically)
+  // ======================= link with KPI records (KPI管理) =======================
+  // node.kpiId = the 'kpi' record. The tree is the source of the target: this month's target (entered or calculated)
+  // is written into the KPI's 目標値 whenever the tree is saved. The KPI is the source of the actual: its 実績値 when its
+  // 集計期間 is that month, otherwise its standard metric calculated from the 実績データ of that month.
+  Tr.kpiOf = (n) => { const k = n?.kpiId ? S.get(n.kpiId) : null; return k && k.type === 'kpi' ? k : null; };
+  Tr.linkedNodes = (kpiId) => (Tr.get()?.nodes || []).filter(n => n.kpiId === kpiId && n.kind !== 'action');
+  Tr.kpiActual = (k, month) => {
+    const d = k?.data || {};
+    const typed = U.num(d.actual);
+    if (typed != null && Tr.normMonth(d.period) === month) return typed;
+    if (d.metricKey && M.METRIC_DEFS?.[d.metricKey]) {
+      const rows = S.list('actual').filter(a => Tr.normMonth(a.data.period) === month);
+      if (rows.length) { const v = C.metric(d.metricKey, C.aggregate(rows)); if (isNum(v)) return v; }
+    }
+    return null;
+  };
+  const roundFor = (v, unit) => (unit === '円' ? Math.round(v) : Tr.COUNT_UNITS.includes(unit) ? Math.ceil(v - 1e-9) : Math.round(v * 100) / 100);
+  Tr.syncKpis = (t) => {
+    const nodes = (t?.nodes || []).filter(n => n.kpiId && n.kind !== 'action');
+    if (!nodes.length) return 0;
+    const month = Tr.thisMonth();
+    const tv = Tr.solve(t.nodes, n => Tr.targetOf(n, month));
+    let n = 0;
+    nodes.forEach(x => {
+      const k = Tr.kpiOf(x); const v = tv.values[x.id];
+      if (!k || v == null) return; // a missing target never clears the KPI (and is never written as 0)
+      const r = roundFor(v, x.unit);
+      if (U.num(k.data.target) !== r) { S.update(k.id, { target: r }); n++; }
+    });
+    return n;
+  };
+  // kpiId: an existing KPI record, or null = create one from the node (name, unit, target)
+  Tr.linkKpi = (t, id, kpiId) => {
+    const n = Tr.node(t, id); if (!n) return null;
+    let k = kpiId ? S.get(kpiId) : null;
+    if (k && k.type !== 'kpi') k = null;
+    if (!k) {
+      k = S.create('kpi', { title: n.label, level: n.parentId ? 'KPI' : 'KGI', unit: n.unit || null, direction: '高いほど良い', source: '目標ツリー' });
+    } else {
+      // the KPI already has a target and the tree has none for this number (not entered, not calculated): use the KPI's
+      const month = Tr.thisMonth();
+      const kt = U.num(k.data.target);
+      if (kt != null && n.target == null && !Tr.hasMonthTarget(n, month) && Tr.solve(t.nodes, x => Tr.targetOf(x, month)).values[n.id] == null) n.target = kt;
+      if (U.isBlank(k.data.unit) && n.unit) S.update(k.id, { unit: n.unit });
+    }
+    n.kpiId = k.id;
+    Tr.save(t);
+    return k;
+  };
+  Tr.unlinkKpi = (t, id) => { const n = Tr.node(t, id); if (!n) return; delete n.kpiId; Tr.save(t); };
+
+  // targets and actuals of every node for a month.
+  // actuals: typed for the month → the linked KPI's actual → the root's sales automatically
   Tr.compute = (t, month) => {
     const nodes = t?.nodes || [];
-    const auto = new Set();
+    const auto = new Set(), kpiAuto = new Set();
     const actualOf = (n) => {
       const typed = U.num(n.actuals?.[month]); if (typed != null) return typed;
+      const k = Tr.kpiOf(n);
+      if (k) { const v = Tr.kpiActual(k, month); if (v != null) { kpiAuto.add(n.id); return v; } }
       if (n.actualAuto === 'sales') { const v = Tr.autoSales(month); if (v != null) { auto.add(n.id); return v; } }
       return null;
     };
-    return { tv: Tr.solve(nodes, n => n.target), av: Tr.solve(nodes, actualOf), auto };
+    return { tv: Tr.solve(nodes, n => Tr.targetOf(n, month)), av: Tr.solve(nodes, actualOf), auto, kpiAuto, month };
   };
   Tr.fmt = (v, unit) => {
     if (v == null || !isFinite(v)) return '—';
@@ -141,7 +233,7 @@
   const rateTone = (a) => (a == null ? '' : a >= 100 ? 'ok' : a >= 70 ? 'warn' : 'bad');
 
   // ======================= month shown in the tree =======================
-  const st = () => (M.page._gt = M.page._gt || { month: U.today().slice(0, 7), closed: {} });
+  const st = () => (M.page._gt = M.page._gt || { month: Tr.thisMonth(), closed: {} });
   const monthLabel = (ym) => { const [y, m] = String(ym).split('-'); return y + '年' + Number(m) + '月'; };
   const addMonths = (ym, n) => (M.Fin ? M.Fin.addMonths(ym, n) : ym);
 
@@ -160,7 +252,7 @@
       foot: [h('div.row', extra ? extra(save) : null), h('div.row', h('button.btn', { type: 'button', on: { click: () => m.close() } }, 'キャンセル'), h('button.btn.primary', { type: 'button', on: { click: save } }, saveLabel))],
     });
     UI.trackForm(form, m.el);
-    return { m, form };
+    return { m, form, save };
   };
   // after the page has been drawn again (saving re-renders it ~120ms later)
   const scrollToTree = () => setTimeout(() => document.getElementById('gt-section')?.scrollIntoView({ block: 'start' }), 300);
@@ -213,30 +305,50 @@
     if (n.kind === 'action') return n.initiativeId && S.get(n.initiativeId) ? UI.openRecord(n.initiativeId) : null;
     const month = st().month;
     const { tv } = Tr.compute(t, month);
+    const hasKids = Tr.numKids(t, n.id).length > 0;
+    const isRoot = !n.parentId;
+    const canCalc = hasKids || !isRoot; // a number is calculated only where a formula (つながり) applies
     const units = Tr.UNITS.includes(n.unit) || !n.unit ? Tr.UNITS : [n.unit, ...Tr.UNITS];
     const autoSales = n.actualAuto === 'sales' ? Tr.autoSales(month) : null;
+    const kpi = Tr.kpiOf(n);
+    const kpiAct = kpi ? Tr.kpiActual(kpi, month) : null;
+    const curT = Tr.targetOf(n, month);
+    const actHelp = kpiAct != null ? '空欄のままならKPIから自動：' + Tr.fmt(kpiAct, n.unit)
+      : autoSales != null ? '空欄のままなら実績データから自動：' + Tr.fmt(autoSales, n.unit)
+        : kpi ? '空欄なら、KPI管理の実績値（集計期間が' + month + 'のもの）または実績データから自動で表示されます。'
+          : n.actualAuto === 'sales' ? '空欄なら、データ分析・損益計画の実績（売上）が入ると自動で表示されます。' : '入れると、目標に対する達成の色が付きます。';
     const fields = [
       { key: 'label', label: '名前', type: 'text', required: true, placeholder: '例：客数' },
       { key: 'unit', label: '単位', type: 'select', options: units },
-      { key: 'target', label: '目標（1か月）', type: 'number', placeholder: '空欄なら自動計算',
-        help: n.target == null && tv.values[n.id] != null ? '空欄のままなら自動計算：' + Tr.fmt(tv.values[n.id], n.unit) : 'つながっている数字のうち1つだけ空欄なら、その数字が自動で計算されます。' },
-      { key: 'actual', label: monthLabel(month) + 'の実績', type: 'number', placeholder: '分かれば入力',
-        help: autoSales != null ? '空欄のままなら実績データから自動：' + Tr.fmt(autoSales, n.unit) : n.actualAuto === 'sales' ? '空欄なら、データ分析・損益計画の実績（売上）が入ると自動で表示されます。' : '入れると、目標に対する達成の色が付きます。' },
-      { key: 'op', label: '下の数字とのつながり', type: 'select', options: ['mul', 'sum'], labels: { mul: '掛け算（例：客数 × 客単価）', sum: '足し算（例：新規 ＋ リピート）' },
-        help: '「—」はつながりなし（自動計算しません）。' + (Tr.numKids(t, n.id).length ? '' : '下に数字を追加すると使われます。') },
-    ];
-    const data = { label: n.label, unit: n.unit || '', target: n.target, actual: U.num(n.actuals?.[month]), op: n.op || null };
+      { key: 'target', label: '目標（' + monthLabel(month) + '）', type: 'number', placeholder: canCalc ? '空欄なら自動計算' : '例：1,000,000',
+        help: curT == null && tv.values[n.id] != null ? '空欄のままなら自動計算：' + Tr.fmt(tv.values[n.id], n.unit)
+          : canCalc ? 'つながっている数字のうち1つだけ空欄なら、その数字が自動で計算されます。' : '下に数字を追加すると、足りない数字が自動で計算されます。' },
+      { key: 'actual', label: monthLabel(month) + 'の実績', type: 'number', placeholder: '分かれば入力', help: actHelp },
+      hasKids ? { key: 'op', label: '下の数字とのつながり', type: 'select', options: ['mul', 'sum'], labels: { mul: '掛け算（例：客数 × 客単価）', sum: '足し算（例：新規 ＋ リピート）' },
+        help: '「—」はつながりなし（自動計算しません）。' } : null,
+    ].filter(Boolean);
+    const data = { label: n.label, unit: n.unit || '', target: curT, actual: U.num(n.actuals?.[month]), op: n.op || null };
+    // which months the target is for: only the shown month, or every month (the basic target)
+    let scope = Tr.hasMonthTarget(n, month) ? 'month' : 'base';
+    const scopeBox = h('div.gt-scope', { role: 'radiogroup', 'aria-label': 'この目標を使う月' },
+      [['month', 'この月だけ（' + monthLabel(month) + '）'], ['base', '毎月（基本の目標）']].map(([v, l]) => {
+        const r = h('input', { type: 'radio', name: 'gt-scope-' + id, value: v, checked: scope === v });
+        r.addEventListener('change', () => { if (r.checked) scope = v; });
+        return h('label', r, h('span', l));
+      }),
+      Tr.hasMonthTarget(n, month) ? h('div.help', '基本の目標（ほかの月）：' + Tr.fmt(n.target, n.unit)) : null);
     const apply = (d) => {
       const tt = Tr.get(); const x = Tr.node(tt, id); if (!x) { M.toast('この数字は削除されています'); return false; }
       const tg = U.num(d.target), ac = U.num(d.actual);
       if (!U.isBlank(d.target) && tg == null) { M.toast('目標は数字で入力してください'); return false; }
       if (!U.isBlank(d.actual) && ac == null) { M.toast('実績は数字で入力してください'); return false; }
-      x.label = String(d.label).trim(); x.unit = d.unit || ''; x.target = tg; x.op = d.op || null;
+      x.label = String(d.label).trim(); x.unit = d.unit || '';
+      if (hasKids) x.op = d.op || null;
+      Tr.setTarget(x, month, tg, scope);
       x.actuals = Object.assign({}, x.actuals); if (ac == null) delete x.actuals[month]; else x.actuals[month] = ac;
       Tr.save(tt);
     };
-    const isRoot = !n.parentId;
-    const { m } = formDialog({
+    const { m, form, save } = formDialog({
       title: (isRoot ? '目標' : '数字') + '：' + n.label,
       intro: tv.mismatches[n.id] != null ? h('div.sugg', '下の数字の' + (n.op === 'sum' ? '合計' : '掛け算') + 'と合いません：' + Tr.fmt(tv.mismatches[n.id], n.unit) + '（入力した数字はそのままです）') : null,
       fields, data, onSave: apply,
@@ -245,6 +357,57 @@
         h('button.btn.sm', { type: 'button', on: { click: () => { if (save()) SM.openAddAction(id); } } }, '＋ 施策を追加'),
         UI.delBtn(isRoot ? '目標ツリー全体' : n.label, () => { const tt = Tr.get(); if (isRoot) { tt.nodes = []; Tr.save(tt); } else Tr.removeNode(tt, id); m.close(); M.toast('削除しました'); },
           { cls: '.danger', note: isRoot ? 'ツリーのすべての数字と施策のつながりが消えます（施策の記録そのものは施策管理に残ります）。' : '下につながる数字・施策も一緒にツリーから外れます（施策の記録そのものは施策管理に残ります）。' })],
+    });
+    // the "この月だけ / 毎月" choice sits right under the target
+    const boxes = form.el.querySelectorAll('.form-grid > .field');
+    boxes[fields.findIndex(f => f.key === 'target')]?.appendChild(scopeBox);
+    // leave this dialog (saving typed input first) and do something else
+    const leave = (fn) => { if (form.dirty()) { if (!save()) return; } else m.close(); fn(); };
+    const more = h('div.gt-dlg-more');
+    if (!isRoot) {
+      const left = h('button.btn.sm', { type: 'button', on: { click: () => mv(-1) } }, '◀ 左へ');
+      const right = h('button.btn.sm', { type: 'button', on: { click: () => mv(1) } }, '右へ ▶');
+      const refresh = () => {
+        const tt = Tr.get(); const x = Tr.node(tt, id); const s = x ? Tr.numKids(tt, x.parentId) : [];
+        const i = s.indexOf(x); left.disabled = i <= 0; right.disabled = i < 0 || i >= s.length - 1;
+      };
+      const mv = (dir) => { const tt = Tr.get(); if (Tr.move(tt, id, dir)) { refresh(); M.toast('並び順を変えました'); } };
+      refresh();
+      more.appendChild(h('div.gt-dlg-row', h('span.gt-dlg-k', '並び順'), left, right, h('span.small.muted', '（スマホの一覧では上・下）')));
+    }
+    more.appendChild(h('div.gt-dlg-row.is-top', h('span.gt-dlg-k', 'KPI管理'),
+      kpi ? h('div.gt-dlg-kpi',
+        h('div.small', 'KPI「', h('b', kpi.data.title || '（名前なし）'), '」とつながっています'),
+        h('div.small.muted', '今月の目標がKPIの目標値に自動で入ります。実績が空欄なら、KPIの実績から自動で入ります（「KPIから自動」）。'),
+        h('div.row',
+          h('button.btn.sm', { type: 'button', on: { click: () => leave(() => UI.openRecord(kpi.id)) } }, 'KPIを開く'),
+          h('button.btn.sm.ghost', { type: 'button', on: { click: () => leave(() => { const tt = Tr.get(); if (tt) Tr.unlinkKpi(tt, id); M.toast('つながりを外しました（KPIの記録とツリーの数字はそのまま残ります）', 4000); }) } }, 'つながりを外す')))
+        : h('div.gt-dlg-kpi',
+          n.kpiId ? h('div.small.muted', 'つながっていたKPIは削除されています。') : null,
+          h('button.btn.sm', { type: 'button', on: { click: () => leave(() => SM.openLinkKpi(id)) } }, '🔗 KPIとつなぐ'),
+          h('div.small.muted', 'KPI管理の指標とつなぐと、目標と実績が自動で行き来します。'))));
+    form.el.appendChild(more);
+  };
+
+  SM.openLinkKpi = (id) => {
+    const t = Tr.get(); const n = Tr.node(t, id); if (!n) return;
+    const used = new Set(t.nodes.filter(x => x.kpiId && x.id !== id).map(x => x.kpiId));
+    const kpis = S.list('kpi').filter(k => !used.has(k.id));
+    const newLabel = '新しく作る（「' + n.label + '」' + (n.unit ? '・' + n.unit : '') + '）';
+    formDialog({
+      title: 'KPIとつなぐ：' + n.label,
+      intro: h('p.small', { style: { marginTop: 0 } }, 'つなぐと、ツリーの今月の目標がKPI管理の目標値に自動で入り、KPIの実績（その月の分）がツリーの実績に自動で入ります。つながりを外しても、どちらの数字も消えません。'),
+      fields: [{ key: 'kpiId', label: 'つなぐKPI', type: 'select', required: true, options: ['new', ...kpis.map(k => k.id)],
+        labels: Object.assign({ new: newLabel }, Object.fromEntries(kpis.map(k => [k.id, (k.data.title || '（名前なし）') + (k.data.unit ? '（' + k.data.unit + '）' : '')]))),
+        help: kpis.length ? 'KPI管理に登録済みの指標から選ぶか、この数字から新しく作ります。' : 'KPI管理にまだ指標がないので、この数字から新しく作ります。' }],
+      data: { kpiId: 'new' },
+      saveLabel: 'つなぐ',
+      onSave: (d) => {
+        const tt = Tr.get(); if (!Tr.node(tt, id)) return false;
+        const k = Tr.linkKpi(tt, id, d.kpiId === 'new' ? null : d.kpiId);
+        if (!k) return false;
+        M.toast('KPI「' + k.data.title + '」とつなぎました');
+      },
     });
   };
 
@@ -306,10 +469,12 @@
   };
   SM.who = () => {
     const sv = mapDoc().who || {};
-    const p = S.list('persona').find(x => x.data.title) || null;
+    const linked = sv.personaId ? S.get(sv.personaId) : null;
+    const p = (linked && linked.type === 'persona' ? linked : null) || S.list('persona').find(x => x.data.title) || null;
     const sg = S.list('segment').find(x => x.data.decision === 'メインターゲット') || null;
     const pSrc = p ? 'ペルソナ「' + U.truncate(p.data.title, 16) + '」から' : null, sSrc = sg ? 'メインターゲットから' : null;
     return {
+      persona: p, segment: sg,
       customer: pick(sv.customer, [[p && (p.data.basic ? p.data.title + '（' + U.truncate(p.data.basic, 40) + '）' : p.data.title), pSrc], [sg?.data.title, sSrc]]),
       pain: pick(sv.pain, [[p?.data.pains, pSrc], [sg?.data.needs, sSrc]]),
       where: pick(sv.where, [[p?.data.info, pSrc]]),
@@ -337,7 +502,7 @@
     if (!S.currentBiz()) return M.toast('先に事業を登録してください');
     const w = SM.who();
     const fromData = [w.customer, w.pain, w.where].find(x => x.src);
-    formDialog({
+    const { form } = formDialog({
       title: '② 誰に（お客様は誰か）',
       intro: fromData ? h('div.sugg.info', 'すでに入力されている情報（' + fromData.src.replace(/から$/, '') + '）から入れました。違っていれば直してください。') : h('p.small', { style: { marginTop: 0 } }, '分かる範囲で短く書けば大丈夫です。'),
       fields: [
@@ -346,8 +511,59 @@
         { key: 'where', label: 'どこで知って、どこで買いますか？（きっかけ・場所）', type: 'text', placeholder: '例：インスタで知って、公式サイトで注文', help: '→ ④の「届け方・施策」を選ぶときの手がかりになります。' },
       ],
       data: { customer: w.customer.v, pain: w.pain.v, where: w.where.v },
-      onSave: (d) => { const doc = mapDoc(); doc.who = { customer: (d.customer || '').trim(), pain: (d.pain || '').trim(), where: (d.where || '').trim() }; S.saveDoc('strategyMap', doc); M.toast('保存しました'); },
+      onSave: (d) => {
+        const doc = mapDoc();
+        const prev = doc.who || {};
+        doc.who = { customer: (d.customer || '').trim(), pain: (d.pain || '').trim(), where: (d.where || '').trim() };
+        if (prev.personaId) doc.who.personaId = prev.personaId;
+        let msg = '保存しました';
+        if (wb.on()) {
+          const p = w.persona;
+          // the customer line shown from the persona itself (name（basic…）) is not written back into it
+          const fromP = p && (doc.who.customer === p.data.title || doc.who.customer.startsWith(p.data.title + '（'));
+          const r = p ? SM.writeBack('persona', p.id, { basic: fromP ? '' : doc.who.customer, pains: doc.who.pain, info: doc.who.where })
+            : SM.writeBack('persona', null, { title: doc.who.customer || '主なお客様', pains: doc.who.pain, info: doc.who.where, segment: w.segment ? [w.segment.id] : null });
+          if (r) { doc.who.personaId = r.rec.id; msg = '保存しました。' + r.message; }
+        }
+        S.saveDoc('strategyMap', doc); M.toast(msg, 5000);
+      },
     });
+    const wb = writeBackBox(w.persona ? 'ペルソナにも保存する' : 'ペルソナにも保存する（新しいペルソナとして登録）',
+      w.persona ? 'ペルソナ「' + U.truncate(w.persona.data.title, 20) + '」の空欄の項目だけに入れます。入力済みの項目は書き換えません。' : 'ペルソナ設計に、この答えを1人のペルソナとして登録します。');
+    form.el.appendChild(wb.el);
+  };
+
+  // ======================= write answers back into the persona / product records =======================
+  // Only empty fields of an existing record are filled (never overwritten). values: { fieldKey: value } (blank = skip).
+  // Returns { rec, created, written: [keys], skipped: [keys that already had another value], message } or null.
+  SM.writeBack = (type, id, values) => {
+    const vals = {};
+    Object.entries(values || {}).forEach(([k, v]) => { if (Array.isArray(v) ? v.length : !U.isBlank(v)) vals[k] = Array.isArray(v) ? v : String(v).trim(); });
+    const def = M.ENTITIES[type];
+    const lab = (k) => (def.fields.find(f => f.key === k)?.label || k).replace(/（.*$/, '');
+    const rec = id ? S.get(id) : null;
+    if (!rec || rec.type !== type) {
+      if (!vals.title) return null;
+      const r = S.create(type, vals);
+      const written = Object.keys(vals);
+      return { rec: r, created: true, written, skipped: [], message: def.label + '「' + U.truncate(r.data.title, 20) + '」を新しく登録しました（' + written.filter(k => k !== 'segment').map(lab).join('・') + '）' };
+    }
+    const patch = {}, skipped = [];
+    Object.entries(vals).forEach(([k, v]) => {
+      const cur = rec.data[k];
+      if (Array.isArray(cur) ? !cur.length : U.isBlank(cur)) patch[k] = v;
+      else if (Array.isArray(cur) ? JSON.stringify(cur) !== JSON.stringify(v) : String(cur).trim() !== v) skipped.push(k);
+    });
+    const written = Object.keys(patch);
+    if (written.length) S.update(rec.id, patch);
+    const name = def.label + '「' + U.truncate(rec.data.title, 20) + '」';
+    const message = (written.length ? name + 'の空欄に入れました（' + written.map(lab).join('・') + '）' : name + 'に新しく入れる項目はありません')
+      + (skipped.length ? '。入力済みのため変えていない項目：' + skipped.map(lab).join('・') : '');
+    return { rec, created: false, written, skipped, message };
+  };
+  const writeBackBox = (label, help) => {
+    const cb = h('input', { type: 'checkbox', checked: true });
+    return { el: h('div.field.sm-wb', h('label.sm-wb-row', cb, h('span', label)), h('div.help', help)), on: () => cb.checked };
   };
   SM.openWhat = () => {
     if (!S.currentBiz()) return M.toast('先に事業を登録してください');
@@ -364,16 +580,27 @@
       { key: 'product', label: prods.length ? '一覧にない場合は、商品・サービスを書く' : '何を売りますか？（商品・サービス）', type: 'text', placeholder: '例：下ごしらえ済みの夕食キット（2人前×3食）', help: '→ 施策や伝える内容の主役になります。' },
       { key: 'reason', label: '選ばれる理由は？（ほかとの違い）', type: 'textarea', placeholder: '例：15分で作れる。大手よりも手間がかからず、国産の食材だけ', help: '→ 広告・チラシ・投稿で一番伝える言葉になります。' },
     ].filter(Boolean);
-    formDialog({
+    const { form } = formDialog({
       title: '③ 何を（選ばれる理由と価格）',
       intro: h('div', w.product.src || w.reason.src ? h('div.sugg.info', 'すでに入力されている情報から入れました。違っていれば直してください。') : null),
       fields, data: { productId: w.productId, product: w.productId ? '' : w.product.v, reason: w.reason.v },
       onSave: (d) => {
         const doc = mapDoc();
         doc.what = { productId: d.productId || null, product: d.productId ? '' : (d.product || '').trim(), reason: (d.reason || '').trim() };
-        S.saveDoc('strategyMap', doc); M.toast('保存しました');
+        let msg = '保存しました';
+        if (wb.on() && (doc.what.productId || doc.what.product)) {
+          // the chosen product, or a registered product with the same name, or a new product record
+          const same = doc.what.productId ? null : S.list('product').find(x => String(x.data.title || '').trim() === doc.what.product);
+          const pid = doc.what.productId || same?.id || null;
+          const r = pid ? SM.writeBack('product', pid, { concept: doc.what.reason }) : SM.writeBack('product', null, { title: doc.what.product, concept: doc.what.reason });
+          if (r) { doc.what.productId = r.rec.id; doc.what.product = ''; msg = '保存しました。' + r.message; }
+        }
+        S.saveDoc('strategyMap', doc); M.toast(msg, 5000);
       },
-    }).form.el.appendChild(h('div.field', h('label.fl', '価格と原価（自動）'), priceBox, h('div.help', '→ 粗利が分かると、広告にいくらまで使えるかの目安になります。')));
+    });
+    form.el.appendChild(h('div.field', h('label.fl', '価格と原価（自動）'), priceBox, h('div.help', '→ 粗利が分かると、広告にいくらまで使えるかの目安になります。')));
+    const wb = writeBackBox('商品にも保存する', '商品・サービスを商品設計に保存します（登録済みの商品なら、空欄の項目だけに「選ばれる理由」を商品コンセプトとして入れます。入力済みの項目は書き換えません）。');
+    form.el.appendChild(wb.el);
   };
 
   // ======================= Strategy map: the 6 steps =======================
@@ -483,19 +710,21 @@
   };
 
   // ======================= rendering: tree =======================
-  const valEl = (v, n, res, auto) => {
+  // src: where an automatic value came from (shown as a small label); note: a plain remark (e.g. この月だけ)
+  const valEl = (v, n, res, src, note) => {
     if (v == null) return h('span.gt-v.muted', '—');
-    const isAuto = auto && auto.has(n.id), isCalc = res.computed.has(n.id);
-    return h('span.gt-v' + (isCalc || isAuto ? '.is-auto' : '') + (res.negative.has(n.id) ? '.is-neg' : ''), Tr.fmt(v, n.unit),
-      isAuto ? h('span.gt-auto', '実績データから自動') : isCalc ? h('span.gt-auto', '自動計算') : null);
+    const lab = src || (res.computed.has(n.id) ? '自動計算' : null);
+    return h('span.gt-v' + (lab ? '.is-auto' : '') + (res.negative.has(n.id) ? '.is-neg' : ''), Tr.fmt(v, n.unit),
+      lab ? h('span.gt-auto', lab) : note ? h('span.gt-note', note) : null);
   };
   const nodeBox = (t, n, c) => {
     const tg = c.tv.values[n.id], ac = c.av.values[n.id], rate = Tr.rate(ac, tg), tone = rateTone(rate);
     const open = () => SM.editNode(n.id);
+    const kpi = Tr.kpiOf(n);
     return h('div.gt-node.k-' + n.kind, { role: 'button', tabindex: 0, title: '押すと編集', on: { click: open, keydown: (e) => { if (e.key === 'Enter') open(); } } },
-      h('div.gt-label', n.label || '（名前なし）'),
-      h('div.gt-line', h('span.gt-k', '目標'), valEl(tg, n, c.tv)),
-      h('div.gt-line', h('span.gt-k', '実績'), valEl(ac, n, c.av, c.auto)),
+      h('div.gt-label', n.label || '（名前なし）', kpi ? h('span.gt-kpi-tag', { title: 'KPI管理の「' + (kpi.data.title || '') + '」とつながっています' }, 'KPI') : null),
+      h('div.gt-line', h('span.gt-k', '目標'), valEl(tg, n, c.tv, null, Tr.hasMonthTarget(n, c.month) ? 'この月だけ' : null)),
+      h('div.gt-line', h('span.gt-k', '実績'), valEl(ac, n, c.av, c.kpiAuto.has(n.id) ? 'KPIから自動' : c.auto.has(n.id) ? '実績データから自動' : null)),
       h('div.gt-rate', h('div.progress', h('div', { style: { width: rate == null ? '0' : Math.max(0, Math.min(100, rate)) + '%', background: UI.rateColor(rate) || 'transparent' } })),
         rate == null ? h('span.badge', '—') : UI.badge(U.pct(rate, 0), tone)),
       c.tv.mismatches[n.id] != null ? h('div.gt-warn', '⚠ 下の数字の' + (n.op === 'sum' ? '合計' : '掛け算') + 'と合いません：' + Tr.fmt(c.tv.mismatches[n.id], n.unit)) : null,
@@ -556,15 +785,15 @@
         biz ? h('button.btn.primary', { type: 'button', on: { click: SM.openWizard } }, '目標ツリーを作る（1分）') : h('a.btn', { href: '#/home' }, '先に事業を登録する')));
     const root = Tr.root(t);
     const c = Tr.compute(t, s.month);
-    const thisM = U.today().slice(0, 7);
+    const thisM = Tr.thisMonth();
     const monthNav = h('div.row.gt-month',
-      h('button.btn.sm', { type: 'button', 'aria-label': '前の月', on: { click: () => { s.month = addMonths(s.month, -1); M.render(); } } }, '‹'),
+      h('button.btn.sm', { type: 'button', 'aria-label': '前の月', on: { click: () => { s.month = addMonths(s.month, -1); M.render(); } } }, '◀'),
       h('b', monthLabel(s.month)),
-      h('button.btn.sm', { type: 'button', 'aria-label': '次の月', on: { click: () => { s.month = addMonths(s.month, 1); M.render(); } } }, '›'),
+      h('button.btn.sm', { type: 'button', 'aria-label': '次の月', on: { click: () => { s.month = addMonths(s.month, 1); M.render(); } } }, '▶'),
       s.month !== thisM ? h('button.btn.sm.ghost', { type: 'button', on: { click: () => { s.month = thisM; M.render(); } } }, '今月に戻る') : null);
     return h('div.card.gt-card#gt-section',
       h('div.card-head', h('h2', '目標ツリー'), monthNav),
-      h('p.small.muted', { style: { marginTop: 0 } }, '数字を押すと、目標・実績・つながり方を直せます。1つだけ空欄の数字は自動で計算されます（「自動計算」の表示）。目標は毎月同じ、実績は月ごとに入れます。'),
+      h('p.small.muted', { style: { marginTop: 0 } }, '数字を押すと、目標・実績・つながり方・並び順を直せます。1つだけ空欄の数字は自動で計算されます（「自動計算」の表示）。目標は毎月同じ（その月だけ変えることもできます）、実績は月ごとに入れます。'),
       root ? h('div.gt-chart', h('div.gt-scroll', h('div.gt-tree', h('ul', chartLi(t, root, c))))) : null,
       root ? h('div.gt-list', listItem(t, root, c)) : null,
       h('div.legend.gt-legend',
@@ -576,7 +805,7 @@
   SM.homeCard = () => {
     if (!S.currentBiz()) return null;
     const { done, next } = SM.progress();
-    const t = Tr.get(), root = Tr.root(t), month = U.today().slice(0, 7);
+    const t = Tr.get(), root = Tr.root(t), month = Tr.thisMonth();
     const c = t ? Tr.compute(t, month) : null;
     const tg = root ? c.tv.values[root.id] : null, ac = root ? c.av.values[root.id] : null, rate = Tr.rate(ac, tg);
     return h('div.card.sm-home',

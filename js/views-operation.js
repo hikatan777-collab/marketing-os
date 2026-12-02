@@ -138,8 +138,11 @@
       const ach = C.achievement(actual, d.target, lower);
       const chg = prev != null && actual != null && prev !== 0 ? (actual - prev) / Math.abs(prev) * 100 : null;
       const fm = (v) => v == null ? h('span.muted', '未計測') : (d.unit === '円' ? U.yen(v) : d.unit === '%' ? U.pct(v) : U.fmt(v) + (d.unit ? ' ' + d.unit : ''));
+      // linked from the goal tree (目標ツリー): its target follows the tree's target of this month
+      const treeNodes = M.Tree ? M.Tree.linkedNodes(k.id) : [];
       return h('tr.clickable', { on: { click: () => UI.openRecord(k.id) } },
-        h('td', h('b', d.title), d.level ? ' ' : null, d.level ? UI.badge(d.level, d.level === 'KGI' ? 'info' : '') : null, h('div.small.muted', d.formula || d.meaning || '')),
+        h('td', h('b', d.title), d.level ? ' ' : null, d.level ? UI.badge(d.level, d.level === 'KGI' ? 'info' : '') : null, h('div.small.muted', d.formula || d.meaning || ''),
+          treeNodes.map(n => h('div', h('a.gt-kpi-chip', { href: '#/flow', title: '目標値は目標ツリーの今月の目標と同じになります（ツリーの側で直します）', on: { click: (e) => e.stopPropagation() } }, '🗺 目標ツリーの「' + n.label + '」')))),
         h('td.num', fm(U.num(d.target))), h('td.num', fm(U.num(d.assumed))),
         h('td.num', fm(actual), U.num(d.actual) == null && auto != null ? h('div.small.muted', '実績データから算出') : null),
         h('td', ach == null ? h('span.muted', '—') : h('div', h('b', { style: { color: UI.rateColor(ach) } }, U.pct(ach, 0)), h('div.progress', h('div', { style: { width: Math.min(100, ach) + '%' } })))),

@@ -23,7 +23,7 @@
 | core.js | DOMヘルパー `M.h`、`U`（ユーティリティ）、`M.Store`（IndexedDB・状態・保存・バックアップ・tombstones・`updatedBy`）、ルーター、モーダル |
 | content.js | 文言データ：ガイド、用語集、学習、12ステップ `M.FLOW`、記入例、かんたん入力の項目 |
 | calc.js | 計算・判断ロジック（`M.Calc`） |
-| schema.js | メニュー `M.NAV`、選択肢 `M.OPT`、記録の定義 `M.ENTITIES`（`def()`）、事業の項目 |
+| schema.js | メニュー `M.NAV`（サイドバーに出すのは `M.NAV_MENU`＝6つの質問の順。旧12ステップのグループは hidden で残す）、選択肢 `M.OPT`、記録の定義 `M.ENTITIES`（`def()`）、事業の項目 |
 | components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files…）、記録の引き出し、根拠をたどる、用語の「?」。`UI.trackForm(form, anchor)` で独自のダイアログも「保存せずに閉じますか？」の確認に加わる |
 | charts.js | SVGグラフ `M.Charts`（line/bar/pie/scatter/funnel/heat/hbar/radar） |
 | views-*.js | 各ページ（home・entity・analysis・strategy・design・operation・improve・system・mail・org・finance・bench） |
@@ -33,7 +33,7 @@
 | cloud.js | 組織のデータ共有（`M.Cloud`：Firebase ログイン、Firestore、組織・メンバー、招待メール、招待制 `gate`） |
 | gapps.js | Googleカレンダー・ToDo・Gmail（`M.GApps`） |
 | views-org.js | `M.Team`（メンバー、担当者、チームの仕事、自分の今日の仕事、マーケティングマップの地図 `mapView`） |
-| views-strategy-map.js | 戦略マップ（route `flow`）：`M.StrategyMap`（6つの質問・進み具合・ホームのカード）と `M.Tree`（目標ツリー：計算 `solve`、ひな形 `makeTemplate`、施策の追加 `addAction`）。以前のマーケティングマップと12のステップは views-home.js の `M.flowLegacy()` を折りたたみの中に表示。css は css/strategy-map.css |
+| views-strategy-map.js | 戦略マップ（route `flow`）：`M.StrategyMap`（6つの質問・進み具合・ホームのカード）と `M.Tree`（目標ツリー：計算 `solve`、ひな形 `makeTemplate`、施策の追加 `addAction`、月ごとの目標 `targetOf`、並び順 `move`、KPI とのつながり `linkKpi`・`syncKpis`）、答えの書き戻し `M.StrategyMap.writeBack`。以前のマーケティングマップと12のステップは views-home.js の `M.flowLegacy()` を折りたたみの中に表示。css は css/strategy-map.css |
 | views-finance.js | `M.Fin`（損益・資金繰り・損益分岐点・顧客商談） |
 | views-bench.js | `M.Bench`（競合ベンチマーク） |
 | instagram.js | `M.Instagram`（インスタ自動取得、`APP_ID` 未設定で非表示）。コールバックは ig-callback.html |
@@ -57,19 +57,25 @@ files（別ストア）：添付ファイルの Blob（キー＝fileId）
 - 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven, strategyMap, goalTree 等
 - 戦略マップの答え（文書 `strategyMap`、事業ごと）：
   ```
-  { who:  { customer, pain, where },                 // ② 誰に（文字）
-    what: { productId, product, reason } }           // ③ 何を（productId＝商品 product の記録ID。選んだときは product は空）
+  { who:  { customer, pain, where, personaId },      // ② 誰に（文字）。personaId＝書き戻したペルソナ persona の記録ID（任意）
+    what: { productId, product, reason } }           // ③ 何を（productId＝商品 product の記録ID。選んだとき・書き戻したときは product は空）
   ```
+  書き戻し（`M.StrategyMap.writeBack`）は記録の空欄の項目だけを埋める（入力済みは書き換えない）
   保存していない質問は、ペルソナ・セグメント・商品・USP・事業管理から表示時に補う（文書には書かない）。価格・原価は保存せず、商品または事業管理から毎回読む
 - 目標ツリー（文書 `goalTree`、事業ごと）：
   ```
   { template: 'shop'|'btob'|'member',
     nodes: [{ id, parentId (一番上は null), kind: 'goal'|'kpi'|'action', label, unit ('円'|'人'|'件'|'%'|'回'|'個'|'時間' など),
-              target (1か月の目標・数値 or null), op: 'mul'|'sum'|null (下の数字のつながり方),
+              target (基本の目標＝毎月の目標・数値 or null), targets: { 'YYYY-MM': 数値 or null } (この月だけの目標・任意),
+              op: 'mul'|'sum'|null (下の数字のつながり方), order (同じ親の中の並び順・任意),
               actuals: { 'YYYY-MM': 数値 } (月ごとの実績・手入力), actualAuto: 'sales' (一番上の売上：実績を自動で読む),
+              kpiId (つないだ KPI kpi の記録ID・任意),
               initiativeId (kind 'action' のとき：施策 initiative の記録ID) }] }
   ```
-  - 計算した値（自動計算）は保存しない（表示のたびに `M.Tree.solve` で求める）。並び順は nodes の順
+  - 計算した値（自動計算）は保存しない（表示のたびに `M.Tree.solve` で求める）
+  - その月の目標 ＝ `targets['YYYY-MM']` があればそれ（null は「この月は自動計算」）、なければ `target`（`M.Tree.targetOf`）。月は端末の日付で数える
+  - 並び順：`order` があればその順、なければ nodes の順（`M.Tree.sortSiblings`）。「左へ・右へ」で同じ親の数字すべてに order を付け直す
+  - KPI とのつながり：ツリーを保存するたびに（`M.Tree.save` → `syncKpis`）今月の目標を KPI の目標値 `target` に書く（値が変わるときだけ）。実績は表示のたびに KPI から読む（保存しない）。計算は docs/MARKETING_LOGIC.md 7
   - 施策の担当者・期限・状態は施策の記録（initiative）が正。ツリーは ID でつなぐだけ。タスクは task の `initiative`（links）で施策につながる
   - 文書全体が1つの単位で同期される（新しく保存した方が残る）。ツリーをすべて消すと nodes が空の文書になる（「まだ作っていない」と同じ表示）
 - 記録どうしのつながりは ID の配列（`links` 型）。被参照は計算で求める

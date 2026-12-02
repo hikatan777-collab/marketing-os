@@ -2,22 +2,52 @@
 'use strict';
 (function (M) {
   // ---------- Navigation ----------
+  // Page names: route key -> label. Route keys never change (addresses, bookmarks and tests depend on them).
+  const PAGE = {
+    home: 'ホーム', team: 'チームの仕事', business: '事業管理', calendar: 'カレンダー', tasks: 'タスク管理', mail: 'Gmail', flow: '戦略マップ',
+    customers: '顧客・商談', pl: '損益計画と実績', cashflow: '資金繰り', breakeven: '損益分岐点',
+    research: 'リサーチ概要', 'r-market': '市場リサーチ', 'r-customer': '顧客リサーチ', 'r-competitor': '競合リサーチ', benchmark: '競合ベンチマーク', 'r-company': '自社リサーチ', 'r-sns': 'SNSリサーチ', 'r-ad': '広告リサーチ', 'r-review': '口コミリサーチ', 'r-search': '検索リサーチ',
+    analysis: '分析概要', pest: 'PEST分析', fiveforces: '5フォース分析', threec: '3C分析', swot: 'SWOT分析', crossswot: 'クロスSWOT分析', vrio: 'VRIO分析', needs: '顧客ニーズ分析', insight: 'インサイト分析',
+    strategy: '戦略概要', stp: 'STP戦略', persona: 'ペルソナ設計', vpc: 'バリュープロポジション', usp: 'USP・差別化', positioning: 'ポジショニング', brand: 'ブランド戦略', summary: '戦略サマリー',
+    p4c: '4P・4C設計', product: '商品設計', pricing: '価格設計', channel: 'チャネル設計', journey: 'カスタマージャーニー', funnel: 'マーケティングファネル', appeal: '訴求設計', content: 'コンテンツ企画',
+    kpi: 'KGI・KPI管理', simulator: '数値シミュレーター', data: 'データ分析', initiatives: '施策管理', budget: '予算管理',
+    issues: '課題管理', hypotheses: '仮説管理', experiments: '仮説検証', improvements: '改善履歴',
+    knowledge: 'ナレッジベース', learn: '学習ガイド', glossary: '用語集', ideas: 'アイデア管理',
+    integrations: '外部連携', settings: '設定',
+  };
+  const grp = (o, routes) => Object.assign(o, { items: routes.map(r => [r, PAGE[r]]) });
+  // Sidebar menu, ordered by the 6 questions of the strategy map (D-26, D-27), so each page shows which question it answers.
+  //   q = question number (drawn as a circle, like the strategy map cards); ask = the question itself
+  //   direct = one page, shown as a plain link instead of an open/close group; section / divider = a heading / line above
+  //   hidden = not in the sidebar: the old 12-step groups, kept only for the old 体系図 (views-org.js finds them by key)
   M.NAV = [
-    { group: 'WORKSPACE', jp: 'ダッシュボード', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チームの仕事'], ['business', '事業管理']] },
-    { group: 'SCHEDULE', jp: 'スケジュール', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
-    { group: 'MAP', jp: '戦略マップ', icon: '🗺', items: [['flow', '戦略マップ']] }, // route key stays 'flow' (was マーケティングマップ until 2026-12-02)
-    { group: 'MONEY', jp: '顧客・財務', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
-    { group: 'RESEARCH', section: 'マーケティング', jp: 'リサーチ', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['benchmark', '競合ベンチマーク'],['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
-    { group: 'ANALYSIS', jp: '分析', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },
-    { group: 'STRATEGY', jp: '戦略', step: 4, icon: '🧭', items: [['strategy', '戦略概要'], ['stp', 'STP戦略'], ['persona', 'ペルソナ設計'], ['vpc', 'バリュープロポジション'], ['usp', 'USP・差別化'], ['positioning', 'ポジショニング'], ['brand', 'ブランド戦略'], ['summary', '戦略サマリー']] },
-    { group: 'DESIGN', jp: 'マーケティング設計', step: 5, icon: '🛠', items: [['p4c', '4P・4C設計'], ['product', '商品設計'], ['pricing', '価格設計'], ['channel', 'チャネル設計'], ['journey', 'カスタマージャーニー'], ['funnel', 'マーケティングファネル'], ['appeal', '訴求設計'], ['content', 'コンテンツ企画']] },
-    { group: 'OPERATION', jp: '実行・KPI', step: 6, icon: '🚀', items: [['kpi', 'KGI・KPI管理'], ['simulator', '数値シミュレーター'], ['data', 'データ分析'], ['initiatives', '施策管理'], ['budget', '予算管理']] },
-    { group: 'IMPROVEMENT', jp: '検証・改善', step: 9, icon: '🔧', items: [['issues', '課題管理'], ['hypotheses', '仮説管理'], ['experiments', '仮説検証'], ['improvements', '改善履歴']] },
-    { group: 'KNOWLEDGE', jp: 'ナレッジ', step: 12, icon: '📚', items: [['knowledge', 'ナレッジベース'], ['learn', '学習ガイド'], ['glossary', '用語集'], ['ideas', 'アイデア管理']] },
-    { group: 'SYSTEM', jp: '設定', icon: '⚙️', items: [['integrations', '外部連携'], ['settings', '設定']] },
+    grp({ group: 'WORKSPACE', jp: 'ダッシュボード', icon: '🏠' }, ['home', 'team']),
+    grp({ group: 'MAP', jp: '戦略マップ', icon: '🗺', direct: true }, ['flow']), // route key stays 'flow'
+    grp({ group: 'GOAL', section: '戦略マップの6つの質問', q: 1, jp: '目標', ask: 'いくら売りたいか' }, ['business', 'pl', 'breakeven', 'cashflow']),
+    grp({ group: 'WHO', q: 2, jp: '誰に（お客様）', ask: 'お客様は誰か' }, ['persona', 'stp', 'r-customer', 'needs', 'customers']),
+    grp({ group: 'WHAT', q: 3, jp: '何を（商品・強み）', ask: '選ばれる理由と価格' }, ['product', 'pricing', 'usp', 'positioning', 'brand', 'threec', 'r-competitor', 'benchmark']),
+    grp({ group: 'HOW', q: 4, jp: 'どうやって（施策）', ask: '届け方・施策' }, ['initiatives', 'channel', 'appeal', 'content', 'journey', 'funnel', 'budget']),
+    grp({ group: 'MEASURE', q: 5, jp: '何で測る（数字）', ask: '目標につながる数字' }, ['kpi', 'simulator', 'data']),
+    grp({ group: 'DO', q: 6, jp: '誰がいつやる（実行）', ask: '担当者と予定日' }, ['tasks', 'calendar', 'mail']),
+    grp({ group: 'IMPROVEMENT', section: '改善と蓄積', jp: '検証・改善', icon: '🔧' }, ['issues', 'hypotheses', 'experiments', 'improvements']),
+    grp({ group: 'KNOWLEDGE', jp: 'ナレッジ', icon: '📚' }, ['knowledge', 'learn', 'glossary', 'ideas']),
+    grp({ group: 'MORE_RESEARCH', section: '詳しく分析する（専門的な分析）', jp: 'リサーチ', icon: '🔎' }, ['research', 'r-market', 'r-company', 'r-sns', 'r-ad', 'r-review', 'r-search']),
+    grp({ group: 'MORE_ANALYSIS', jp: '分析・戦略', icon: '🧩' }, ['analysis', 'pest', 'fiveforces', 'swot', 'crossswot', 'vrio', 'insight', 'strategy', 'vpc', 'p4c', 'summary']),
+    grp({ group: 'SYSTEM', divider: true, jp: '設定', icon: '⚙️' }, ['integrations', 'settings']),
+    // old 12-step groups (not shown in the sidebar)
+    grp({ group: 'RESEARCH', hidden: true, jp: 'リサーチ', icon: '🔎' }, ['research', 'r-market', 'r-customer', 'r-competitor', 'benchmark', 'r-company', 'r-sns', 'r-ad', 'r-review', 'r-search']),
+    grp({ group: 'ANALYSIS', hidden: true, jp: '分析', icon: '🧩' }, ['analysis', 'pest', 'fiveforces', 'threec', 'swot', 'crossswot', 'vrio', 'needs', 'insight']),
+    grp({ group: 'STRATEGY', hidden: true, jp: '戦略', icon: '🧭' }, ['strategy', 'stp', 'persona', 'vpc', 'usp', 'positioning', 'brand', 'summary']),
+    grp({ group: 'DESIGN', hidden: true, jp: 'マーケティング設計', icon: '🛠' }, ['p4c', 'product', 'pricing', 'channel', 'journey', 'funnel', 'appeal', 'content']),
+    grp({ group: 'OPERATION', hidden: true, jp: '実行・KPI', icon: '🚀' }, ['kpi', 'simulator', 'data', 'initiatives', 'budget']),
   ];
+  M.NAV_MENU = M.NAV.filter(g => !g.hidden); // what the sidebar shows: every page exactly once
+  const CIRCLED = ['', '①', '②', '③', '④', '⑤', '⑥'];
+  // "② 誰に（お客様）" (full) or "② 誰に" (short, as on the strategy map card)
+  M.navTitle = (g, short) => (g.q ? CIRCLED[g.q] + ' ' : '') + (short ? String(g.jp).replace(/（.*）$/, '') : g.jp);
+  M.navGroupOf = (route) => M.NAV_MENU.find(g => g.items.some(([r]) => r === route)) || null;
   M.ROUTE_LABEL = {};
-  M.NAV.forEach(g => g.items.forEach(([r, l]) => { M.ROUTE_LABEL[r] = l; }));
+  M.NAV_MENU.forEach(g => g.items.forEach(([r, l]) => { M.ROUTE_LABEL[r] = l; }));
   M.DOC_LABELS = Object.assign({}, M.ROUTE_LABEL);
 
   // ---------- Field helpers ----------

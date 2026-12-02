@@ -170,9 +170,9 @@
   // ---------- Google apps link (calendar / ToDo / Gmail): the parts that work without Google ----------
   {
     const X = M.GApps;
-    await t('Google連動', 'カレンダーとタスクがメニューの独立した枠「スケジュール」にある', () => {
-      const g = M.NAV.find(x => x.group === 'SCHEDULE'); const op = M.NAV.find(x => x.group === 'OPERATION');
-      return !!g && ['calendar', 'tasks', 'mail'].every(r => g.items.some(([k]) => k === r)) && !op.items.some(([k]) => k === 'tasks' || k === 'calendar');
+    await t('Google連動', 'カレンダー・タスク・Gmail がメニューの「⑥ 誰がいつやる」にある', () => {
+      const g = M.NAV_MENU.find(x => x.group === 'DO');
+      return !!g && g.q === 6 && ['calendar', 'tasks', 'mail'].every(r => g.items.some(([k]) => k === r)) && ['calendar', 'tasks', 'mail'].every(r => M.navGroupOf(r) === g);
     });
     const b = S.createBiz({ name: 'G連動テスト' });
     const ini = S.create('initiative', { title: '春キャンペーン', start: '2026-03-01', end: '2026-03-31', due: '2026-03-25' });
@@ -276,10 +276,15 @@
   // ---------- Team (js/views-org.js) ----------
   {
     const Tm = M.Team;
-    await t('チーム', 'メニュー：ダッシュボード／スケジュール／マーケティングマップが上に並び、その下に工程別のページ', () => {
-      const g = M.NAV.map(x => x.group);
-      return g.indexOf('WORKSPACE') === 0 && g.indexOf('SCHEDULE') === 1 && g.indexOf('MAP') === 2 && M.NAV.find(x => x.group === 'RESEARCH').section === 'マーケティング' && g.indexOf('RESEARCH') > g.indexOf('MAP') &&
-        M.NAV[0].items.some(([r]) => r === 'team') && M.NAV.find(x => x.group === 'MAP').items[0][0] === 'flow';
+    await t('チーム', 'メニュー：ダッシュボード／戦略マップが上、その下に6つの質問（①〜⑥）の順、専門的な分析は奥。全ページがちょうど1回ずつ載っている', () => {
+      const g = M.NAV_MENU.map(x => x.group);
+      const order = ['WORKSPACE', 'MAP', 'GOAL', 'WHO', 'WHAT', 'HOW', 'MEASURE', 'DO'];
+      const all = M.NAV_MENU.flatMap(x => x.items.map(([r]) => r));
+      const legacyOk = M.NAV.filter(x => x.hidden).every(x => x.items.every(([r]) => M.ROUTE_LABEL[r]));
+      return order.every((k, i) => g[i] === k) && M.NAV_MENU.filter(x => x.q).map(x => x.q).join() === '1,2,3,4,5,6' &&
+        g.indexOf('MORE_RESEARCH') > g.indexOf('KNOWLEDGE') && g[g.length - 1] === 'SYSTEM' &&
+        M.NAV[0].items.some(([r]) => r === 'team') && M.NAV_MENU.find(x => x.group === 'MAP').items[0][0] === 'flow' &&
+        all.length === new Set(all).size && all.length === Object.keys(M.ROUTE_LABEL).length && legacyOk;
     });
     await t('チーム', '担当者は「メンバー」から選ぶ項目になっている（タスク・施策）', () =>
       M.ENTITIES.task.fields.find(f => f.key === 'owner').type === 'member' && M.ENTITIES.initiative.fields.find(f => f.key === 'owner').type === 'member');
@@ -301,14 +306,13 @@
     });
   }
 
-  await t('チーム', 'メニュー名がビジネス用語（リサーチ／分析／戦略／マーケティング設計／実行・KPI／検証・改善／ナレッジ）', () => ['RESEARCH:リサーチ', 'ANALYSIS:分析', 'STRATEGY:戦略', 'DESIGN:マーケティング設計', 'OPERATION:実行・KPI', 'IMPROVEMENT:検証・改善', 'KNOWLEDGE:ナレッジ', 'WORKSPACE:ダッシュボード', 'SCHEDULE:スケジュール', 'MONEY:顧客・財務'].every(s => { const [g, jp] = s.split(':'); return M.NAV.find(x => x.group === g).jp === jp; }));
+  await t('チーム', 'メニュー名が戦略マップの6つの質問と同じ（① 目標〜⑥ 誰がいつやる）＋ビジネス用語（検証・改善／ナレッジ／リサーチ／分析・戦略）', () => ['GOAL:① 目標', 'WHO:② 誰に（お客様）', 'WHAT:③ 何を（商品・強み）', 'HOW:④ どうやって（施策）', 'MEASURE:⑤ 何で測る（数字）', 'DO:⑥ 誰がいつやる（実行）', 'IMPROVEMENT:検証・改善', 'KNOWLEDGE:ナレッジ', 'MORE_RESEARCH:リサーチ', 'MORE_ANALYSIS:分析・戦略', 'WORKSPACE:ダッシュボード', 'MAP:戦略マップ', 'SYSTEM:設定'].every(s => { const [g, jp] = s.split(':'); return M.navTitle(M.NAV_MENU.find(x => x.group === g)) === jp; }) && M.navTitle(M.NAV_MENU.find(x => x.group === 'WHO'), true) === '② 誰に');
 
   // ---------- Money & customers (js/views-finance.js) ----------
   {
     const F = M.Fin;
-    await t('お金と顧客', 'メニューに「顧客・財務」（顧客・商談／損益計画と実績／資金繰り／損益分岐点）がある', () => {
-      const g = M.NAV.find(x => x.group === 'MONEY'); return !!g && ['customers', 'pl', 'cashflow', 'breakeven'].every(r => g.items.some(([k]) => k === r));
-    });
+    await t('お金と顧客', 'メニューの「① 目標」に損益計画と実績／資金繰り／損益分岐点、「② 誰に」に顧客・商談がある', () =>
+      ['pl', 'cashflow', 'breakeven'].every(r => M.navGroupOf(r)?.group === 'GOAL') && M.navGroupOf('customers')?.group === 'WHO');
     await t('お金と顧客', '損益：営業利益＝売上−原価−広告費−経費、実績未入力なら実績データから自動（入力があれば優先）', () => {
       const r = F.plRow({ salesPlan: 1000000, cogsPlan: 400000, adPlan: 100000, sgaPlan: 200000, salesAct: 900000 }, { sales: 800000, cogs: 350000, ad: 50000, sga: 200000 });
       return r.plan.op === 300000 && r.plan.gross === 600000 && r.act.sales === 900000 && !r.autoFlags.sales && r.autoFlags.cogs && r.act.op === 900000 - 350000 - 50000 - 200000;
@@ -388,8 +392,8 @@
       S.removeBiz(b.id);
       return none === null && noRec && noRec.last === '' && recent === null && old && old.last === '2026-11-20';
     });
-    await t('競合ベンチマーク', 'メニュー（リサーチ）にあり、ページが表示できる', async () => {
-      assert(M.NAV.find(x => x.group === 'RESEARCH').items.some(([r]) => r === 'benchmark'), 'menu');
+    await t('競合ベンチマーク', 'メニュー（③ 何を）にあり、ページが表示できる', async () => {
+      assert(M.navGroupOf('benchmark')?.group === 'WHAT', 'menu');
       const b = S.createBiz({ name: 'ベンチテスト' });
       location.hash = '#/benchmark'; await sleep(200); const a = document.getElementById('main').innerText;
       const own = S.create('bench', { name: '自社店', kind: '自社', igUsername: 'own_shop' }); const cp = S.create('bench', { name: '競合店', kind: '競合' });
@@ -458,6 +462,87 @@
       const home = m.innerText;
       S.removeBiz(b.id);
       return /（削除された施策）/.test(a3) && /6つのうち/.test(home) && /今月の売上目標/.test(home) && !/エラーが発生|undefined|NaN|\bnull\b/.test(a + a2 + a3 + home);
+    });
+  }
+
+  // ---------- Goal tree stage 2: monthly targets, order, KPI link, write-back ----------
+  {
+    const Tr = M.Tree, SMp = M.StrategyMap;
+    await t('戦略マップ', '目標ツリー：月ごとの目標（その月だけの目標が優先、無い月は基本の目標。月ごとに計算）', () => {
+      const ns = [{ id: 's', parentId: null, kind: 'goal', unit: '円', target: 1000000, targets: { '2026-12': 1500000 }, op: 'mul' }, { id: 'c', parentId: 's', kind: 'kpi', unit: '人', target: null }, { id: 'p', parentId: 's', kind: 'kpi', unit: '円', target: 5000 }];
+      const dec = Tr.solve(ns, n => Tr.targetOf(n, '2026-12')), nov = Tr.solve(ns, n => Tr.targetOf(n, '2026-11'));
+      const x = { target: 100 };
+      Tr.setTarget(x, '2026-12', 150, 'month'); const a = Tr.targetOf(x, '2026-12') === 150 && Tr.targetOf(x, '2026-11') === 100;
+      Tr.setTarget(x, '2026-12', 120, 'base'); const b = x.target === 120 && Tr.targetOf(x, '2026-12') === 120 && !x.targets;
+      Tr.setTarget(x, '2027-01', null, 'month'); const c = Tr.targetOf(x, '2027-01') === null && Tr.targetOf(x, '2027-02') === 120;
+      return near(dec.values.c, 300) && near(nov.values.c, 200) && a && b && c && Tr.targetOf({ target: 7 }, '2026-12') === 7
+        && Tr.normMonth('2026/1') === '2026-01' && Tr.normMonth('2026年11月') === '2026-11' && Tr.normMonth('2026Q4') === null && /^\d{4}-\d{2}$/.test(Tr.thisMonth());
+    });
+    await t('戦略マップ', '目標ツリー：並び順（order が無い数字は今の順のまま、左へ・右へで入れ替え）', () => {
+      const all = [{ id: 'r' }, { id: 'a', parentId: 'r' }, { id: 'b', parentId: 'r' }, { id: 'c', parentId: 'r' }];
+      const kids = all.slice(1);
+      const s1 = Tr.sortSiblings(kids, all).map(n => n.id).join('');
+      const s2 = Tr.sortSiblings([Object.assign({}, kids[0], { order: 2 }), Object.assign({}, kids[1], { order: 0 }), Object.assign({}, kids[2], { order: 1 })]).map(n => n.id).join('');
+      return s1 === 'abc' && s2 === 'bca';
+    });
+    await t('戦略マップ', '目標ツリー：子のない一番上の目標は「自動計算」にも「合わない」にもならない', () => {
+      const r = Tr.solve([{ id: 's', parentId: null, kind: 'goal', unit: '円', target: 800000, op: 'mul' }, { id: 'x', parentId: 's', kind: 'action' }]);
+      const r2 = Tr.solve([{ id: 's', parentId: null, kind: 'goal', unit: '円', target: null, op: 'mul' }]);
+      return r.values.s === 800000 && !r.computed.size && !Object.keys(r.mismatches).length && r2.values.s === null && !r2.computed.size;
+    });
+    await t('戦略マップ', '目標ツリー：KPIとつなぐと目標がKPIに入り、その月のKPIの実績を読む。並べ替え・つながりを外しても両方残る', async () => {
+      const b = S.createBiz({ name: '目標ツリー段階2テスト' });
+      const month = Tr.thisMonth();
+      const tr = Tr.create('shop', { target: 1000000, price: 5000 });
+      const cust = tr.nodes.find(n => n.label === '客数'), price = tr.nodes.find(n => n.label === '客単価'), root = Tr.root(tr);
+      // existing KPI with an actual for this month
+      const k = S.create('kpi', { title: '客数（KPI）', level: 'KPI', actual: 180, period: month.replace('-', '/') });
+      const k1 = Tr.linkKpi(Tr.get(), cust.id, k.id);
+      const tgt1 = U.num(S.get(k.id).data.target); // 1,000,000 ÷ 5,000 = 200 (calculated) → written into the KPI
+      const c = Tr.compute(Tr.get(), month);
+      const actOk = c.av.values[cust.id] === 180 && c.kpiAuto.has(cust.id) && Tr.compute(Tr.get(), M.Fin.addMonths(month, -1)).av.values[cust.id] == null;
+      // the target is edited in the tree → the KPI follows
+      const tt = Tr.get(); Tr.setTarget(Tr.node(tt, price.id), month, 4000, 'base'); Tr.save(tt);
+      const tgt2 = U.num(S.get(k.id).data.target);
+      // create a KPI from a number
+      const k2 = Tr.linkKpi(Tr.get(), price.id, null);
+      const k2ok = k2 && k2.data.title === '客単価' && k2.data.unit === '円' && U.num(S.get(k2.id).data.target) === 4000 && Tr.linkedNodes(k2.id).length === 1;
+      // order
+      const before = Tr.numKids(Tr.get(), root.id).map(n => n.label).join();
+      const moved = Tr.move(Tr.get(), price.id, -1) && !Tr.move(Tr.get(), price.id, -1);
+      const after = Tr.numKids(Tr.get(), root.id).map(n => n.label).join();
+      // the KPI page shows the chip
+      location.hash = '#/kpi'; await sleep(200);
+      const kp = document.getElementById('main').innerText;
+      // unlink: both stay
+      Tr.unlinkKpi(Tr.get(), cust.id);
+      const kept = !!S.get(k.id) && !!Tr.node(Tr.get(), cust.id) && !Tr.node(Tr.get(), cust.id).kpiId && Tr.compute(Tr.get(), month).av.values[cust.id] == null;
+      location.hash = '#/flow'; await sleep(200);
+      const fl = document.getElementById('main').innerText;
+      S.removeBiz(b.id);
+      assert(k1 && k1.id === k.id && tgt1 === 200, 'target written ' + tgt1);
+      assert(actOk, 'actual from KPI');
+      assert(tgt2 === 250, 'target follows ' + tgt2);
+      assert(k2ok, 'KPI created from the node');
+      assert(before === '客数,客単価' && moved && after === '客単価,客数', 'order ' + before + ' → ' + after);
+      assert(/目標ツリーの「客数」/.test(kp) && /目標ツリーの「客単価」/.test(kp), 'chip on KPI page');
+      return kept && /◀/.test(fl) && !/エラーが発生|undefined|NaN/.test(kp + fl);
+    });
+    await t('戦略マップ', '②③の答えをペルソナ・商品へ保存：入力済みの項目は書き換えず、空欄だけ入れる', () => {
+      const b = S.createBiz({ name: '書き戻しテスト' });
+      const p = S.create('persona', { title: '共働きの佐藤さん', pains: '献立を考えるのがしんどい' });
+      const r = SMp.writeBack('persona', p.id, { basic: '30代・共働き', pains: '時間がない', info: 'インスタ' });
+      const d = S.get(p.id).data;
+      const r2 = SMp.writeBack('persona', null, { title: '新しいお客様', pains: '忙しい', info: '' });
+      const pr = S.create('product', { title: '夕食キット', concept: '' });
+      const r3 = SMp.writeBack('product', pr.id, { concept: '15分で作れる' });
+      const r4 = SMp.writeBack('product', null, { title: '', concept: 'x' });
+      const concept = S.get(pr.id).data.concept;
+      S.removeBiz(b.id);
+      return d.pains === '献立を考えるのがしんどい' && d.basic === '30代・共働き' && d.info === 'インスタ'
+        && r.written.join() === 'basic,info' && r.skipped.join() === 'pains' && /悩み/.test(r.message) && /変えていない/.test(r.message)
+        && r2.created && r2.rec.data.title === '新しいお客様' && r2.rec.data.info === undefined
+        && concept === '15分で作れる' && r3.written.join() === 'concept' && r4 === null;
     });
   }
 
