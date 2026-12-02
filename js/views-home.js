@@ -173,18 +173,20 @@
     modeSel.addEventListener('change', () => { S.updateBiz(biz.id, { mode: modeSel.value }); S.log('運用モードを「' + modeSel.selectedOptions[0].text + '」に変更'); M.render(); });
     const phaseBar = h('div.card', h('div.card-head', h('h2', '現在のマーケティングフェーズ：' + M.PHASES[cur][0]), h('div.row', h('span.small.muted', '運用モード'), modeSel)),
       h('div.stepper', M.PHASES.map(([l, r], i) => h('a.step' + (i === cur ? '.current' : st[i] ? '.done' : ''), { href: '#/' + r, title: st[i] ? '完了' : '未完了' }, l))),
-      h('p.small.muted', { style: { marginTop: '6px', marginBottom: 0 } }, '順番は強制されません。必要に応じて前の工程に戻れます。　', h('a', { href: '#/flow' }, '進め方の全体図を見る →')));
+      h('p.small.muted', { style: { marginTop: '6px', marginBottom: 0 } }, '順番は強制されません。必要に応じて前の工程に戻れます。　', h('a', { href: '#/flow?more=1' }, '進め方の全体図を見る →')));
 
     const body = mode === 'build'
       ? [phaseBar, h('div.grid.g2', { style: { marginTop: '16px' } }, nextCard, progress), h('div.grid.g3', { style: { marginTop: '16px' } }, hypCard, initCard, issuesCard), h('div', { style: { marginTop: '16px' } }, numbers), h('div.grid.g2', { style: { marginTop: '16px' } }, trendCard, kpiCard), h('div', { style: { marginTop: '16px' } }, actCard)]
       : [phaseBar, h('div', { style: { marginTop: '16px' } }, numbers), h('div.grid.g2', { style: { marginTop: '16px' } }, trendCard, kpiCard), h('div.grid.g2', { style: { marginTop: '16px' } }, nextCard, issuesCard), h('div.grid.g3', { style: { marginTop: '16px' } }, initCard, hypCard, actCard), h('div', { style: { marginTop: '16px' } }, progress)];
     return h('div', UI.pageHead(d.name || '事業', (mode === 'build' ? '戦略構築モード：調査・分析・戦略の進捗を優先表示' : '運用改善モード：実績・KPI・課題を優先表示') + (lastP ? '　｜ 実績データ最新：' + lastP : '　｜ 実績データ：未計測')),
       d.isSample ? h('div.sugg.info', '🧪 これはサンプル事業です。数値はすべて架空の入力例で、実在のデータではありません。', h('div', h('a', { href: '#/business' }, '不要になったら事業管理から削除できます →'))) : null,
-      tiles, UI.guide('home'), M.Team ? M.Team.myWorkCard() : null, ...body);
+      tiles, M.StrategyMap ? M.StrategyMap.homeCard() : null, UI.guide('home'), M.Team ? M.Team.myWorkCard() : null, ...body);
   });
 
   // ---------- Marketing flow (order of work) ----------
-  M.route('flow', () => {
+  // since 2026-12-02 the "flow" route shows the strategy map (js/views-strategy-map.js); this older map and
+  // the 12 steps stay available there, inside the collapsed "詳しく分析する" section
+  M.flowLegacy = () => {
     const biz = S.currentBiz();
     const ps = biz ? M.phaseStatus() : { st: [], cur: 0 };
     const mode = biz?.data.mode || 'build';
@@ -201,7 +203,7 @@
     };
     const rows = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]];
     const titles = ['戦略フェーズ（目標設定〜戦略策定）', '実行フェーズ（設計〜実行）', '改善フェーズ（分析〜ナレッジ化）'];
-    return h('div', UI.pageHead('マーケティングマップ', 'マーケティング全体の地図です。押すとそのページに移ります。左から右へ進め、最後まで行ったら最初に戻って繰り返します。'), UI.guide('flow'),
+    return h('div', h('h2', 'マーケティングマップ'), h('p.small.muted', 'マーケティング全体の地図です。押すとそのページに移ります。左から右へ進め、最後まで行ったら最初に戻って繰り返します。'),
       M.Team ? M.Team.mapView(ps) : null,
       h('h2', { style: { marginTop: '24px' } }, '12のステップ（詳しい進め方）'),
       biz ? h('div.sugg.info', '現在：', h('b', 'STEP ' + M.FLOW[ps.cur].n + '「' + M.FLOW[ps.cur].title + '」'), '　（' + ps.st.filter(Boolean).length + ' / 12 ステップが完了の目安を満たしています）',
@@ -214,7 +216,7 @@
         h('p', h('b', '戦略構築モード（新規・実績なし）：'), 'STEP 1〜6 を中心に。調べて、狙いを決めて、数値の仮説を立て、小さくテスト販売します。'),
         h('p', h('b', '運用改善モード（すでに運営中）：'), 'STEP 8〜12 を中心に。実績から課題を見つけ、仮説を検証して改善します。戦略がぶれてきたら STEP 2〜4 に戻ります。'),
         biz ? h('a.btn', { href: '#/home' }, '運用モードはホームで変更できます') : null));
-  });
+  };
 
   // ---------- Business management ----------
   M.route('business', () => {

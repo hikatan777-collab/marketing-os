@@ -25,18 +25,18 @@
 2. `M.route('route', () => M.page(...))` を実装（適切な views-*.js、または新ファイル）
 3. `js/content.js` の `M.GUIDES` にガイド（WHY/WHAT/HOW/EVIDENCE/OUTPUT/NEXT）を追加
 4. 事業が不要なページなら `js/app.js` の `NEEDS_BIZ` に追加
-5. マーケティング工程なら `M.FLOW`/`FLOW_PAGES`（content.js）とマーケティングマップ（views-org.js の `PHASES`）を確認
+5. マーケティング工程なら `M.FLOW`/`FLOW_PAGES`（content.js）とマーケティングマップ（views-org.js の `PHASES`。戦略マップのページの「詳しく分析する」の中）を確認
 ### 新しい記録の種類（entity）を追加するとき
 - `js/schema.js` の `def(type, { label, route, titleField, fields, list })`。かんたん入力の項目は content.js の `M.BASIC_FIELDS`、記入例は `M.EXAMPLES`
 ### 新しい JS ファイルを追加するとき
-- `index.html` と `tests.html` の `<script>` に追加（読み込み順に注意：core → content → calc → schema → components → charts → views-* → google → auth → sync → cloud → gapps → views-mail → views-org → views-finance → views-bench → instagram → app）
+- `index.html` と `tests.html` の `<script>` に追加（読み込み順に注意：core → content → calc → schema → components → charts → views-* → google → auth → sync → cloud → gapps → views-mail → views-org → views-finance → views-bench → instagram → views-strategy-map → app。CSS は app → calendar → strategy-map）
 - `sw.js` の `APP_FILES` に追加し、**`CACHE` の版（marketing-os-vN）を上げる**
 ### データの形を変えるとき
 - 古いデータを読めるように移行処理（`core.js` の `migrate` 等）を書く。チーム共有（Firestore の items）とドライブ同期の両方で壊れないか確認
 
 ## 4. テスト
 - `http://localhost:8766/tests.html` を開くと自動テストが走る（テスト専用DB `marketing-os-test`。本物のデータに触れない。ログイン画面・招待制は出ない）
-- **公開前に全件成功を確認**（2026-12-01 時点 100件）。新機能には `js/tests.js` にテストを追加する
+- **公開前に全件成功を確認**（2026-12-02 時点 107件）。新機能には `js/tests.js` にテストを追加する
 - 画面の確認：PC幅とスマホ幅（375px）で表示・横スクロールなし・コンソールエラーなし
 - 本物の組織データ（Firestore）を使う確認は最小限にし、確認用データは必ず消す。サンプル事業を本物の組織で読み込まない（共有されてしまう）
 

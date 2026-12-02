@@ -52,10 +52,10 @@
   function flowBar(name, where) {
     const i = M.FLOW_OF[name]; if (i == null || !S.currentBiz()) return null;
     const s = M.FLOW[i], prev = M.FLOW[i - 1], next = M.FLOW[i + 1];
-    if (where === 'top') return h('a.flow-crumb', { href: '#/flow', title: 'マーケティングの進め方を見る' }, h('span.fc-step', 'STEP ' + s.n + ' / 12'), s.icon + ' ' + s.title);
+    if (where === 'top') return h('a.flow-crumb', { href: '#/flow?more=1', title: 'マーケティングの進め方を見る' }, h('span.fc-step', 'STEP ' + s.n + ' / 12'), s.icon + ' ' + s.title);
     return h('div.flow-next.no-print',
       prev ? h('a.btn', { href: '#/' + prev.pages[0] }, '← STEP ' + prev.n + ' ' + prev.title) : h('span'),
-      h('a.small', { href: '#/flow' }, '進め方の全体を見る'),
+      h('a.small', { href: '#/flow?more=1' }, '進め方の全体を見る'),
       next ? h('a.btn.primary', { href: '#/' + next.pages[0] }, '次は STEP ' + next.n + '：' + next.title + ' →') : h('a.btn.primary', { href: '#/' + M.FLOW[0].pages[0] }, '最初に戻って次のサイクルへ →'));
   }
 

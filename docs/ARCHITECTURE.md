@@ -1,11 +1,11 @@
 # ARCHITECTURE — 構成とデータ
 
-> 構成・データ形式・同期・認証を変えたら、ここを更新します。最終更新：2026-12-01
+> 構成・データ形式・同期・認証を変えたら、ここを更新します。最終更新：2026-12-02
 
 ## 1. 全体構成
 ```
 [利用者のブラウザ（PC・スマホ）]
-  index.html + css/app.css + js/*.js（ビルドなし、GitHub Pages から配信）
+  index.html + css/app.css・calendar.css・strategy-map.css + js/*.js（ビルドなし、GitHub Pages から配信）
   ├ IndexedDB：アカウントごとの DB（marketing-os / marketing-os-u-<hash>）… 端末内のデータ
   ├ Service Worker（sw.js）：オフライン用キャッシュ、毎回更新確認
   ├ Google Identity Services（accounts.google.com/gsi/client）：Googleログインのトークン
@@ -24,7 +24,7 @@
 | content.js | 文言データ：ガイド、用語集、学習、12ステップ `M.FLOW`、記入例、かんたん入力の項目 |
 | calc.js | 計算・判断ロジック（`M.Calc`） |
 | schema.js | メニュー `M.NAV`、選択肢 `M.OPT`、記録の定義 `M.ENTITIES`（`def()`）、事業の項目 |
-| components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files…）、記録の引き出し、根拠をたどる、用語の「?」 |
+| components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files…）、記録の引き出し、根拠をたどる、用語の「?」。`UI.trackForm(form, anchor)` で独自のダイアログも「保存せずに閉じますか？」の確認に加わる |
 | charts.js | SVGグラフ `M.Charts`（line/bar/pie/scatter/funnel/heat/hbar/radar） |
 | views-*.js | 各ページ（home・entity・analysis・strategy・design・operation・improve・system・mail・org・finance・bench） |
 | google.js | Googleログイン共通（`M.Google`：スコープ、トークン、`authorize`、`api`） |
@@ -32,7 +32,8 @@
 | sync.js | Googleドライブ同期（個人利用）と、まとめ方 `M.Sync.merge`・`hash`、右上☁ボタン |
 | cloud.js | 組織のデータ共有（`M.Cloud`：Firebase ログイン、Firestore、組織・メンバー、招待メール、招待制 `gate`） |
 | gapps.js | Googleカレンダー・ToDo・Gmail（`M.GApps`） |
-| views-org.js | `M.Team`（メンバー、担当者、チームの仕事、自分の今日の仕事、マーケティングマップ） |
+| views-org.js | `M.Team`（メンバー、担当者、チームの仕事、自分の今日の仕事、マーケティングマップの地図 `mapView`） |
+| views-strategy-map.js | 戦略マップ（route `flow`）：`M.StrategyMap`（6つの質問・進み具合・ホームのカード）と `M.Tree`（目標ツリー：計算 `solve`、ひな形 `makeTemplate`、施策の追加 `addAction`）。以前のマーケティングマップと12のステップは views-home.js の `M.flowLegacy()` を折りたたみの中に表示。css は css/strategy-map.css |
 | views-finance.js | `M.Fin`（損益・資金繰り・損益分岐点・顧客商談） |
 | views-bench.js | `M.Bench`（競合ベンチマーク） |
 | instagram.js | `M.Instagram`（インスタ自動取得、`APP_ID` 未設定で非表示）。コールバックは ig-callback.html |
@@ -53,7 +54,24 @@ state = {
 files（別ストア）：添付ファイルの Blob（キー＝fileId）
 ```
 - 記録の種類（type）：r-market, r-customer, r-competitor, r-company, r-sns, r-ad, r-review, r-search, segment, persona, strategyCandidate, product, channel, appeal, content, kpi, initiative, task, budget, issue, hypothesis, experiment, improvement, knowledge, idea, term, actual, bench, benchsnap, plmonth, cashitem, customer
-- 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven 等
+- 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven, strategyMap, goalTree 等
+- 戦略マップの答え（文書 `strategyMap`、事業ごと）：
+  ```
+  { who:  { customer, pain, where },                 // ② 誰に（文字）
+    what: { productId, product, reason } }           // ③ 何を（productId＝商品 product の記録ID。選んだときは product は空）
+  ```
+  保存していない質問は、ペルソナ・セグメント・商品・USP・事業管理から表示時に補う（文書には書かない）。価格・原価は保存せず、商品または事業管理から毎回読む
+- 目標ツリー（文書 `goalTree`、事業ごと）：
+  ```
+  { template: 'shop'|'btob'|'member',
+    nodes: [{ id, parentId (一番上は null), kind: 'goal'|'kpi'|'action', label, unit ('円'|'人'|'件'|'%'|'回'|'個'|'時間' など),
+              target (1か月の目標・数値 or null), op: 'mul'|'sum'|null (下の数字のつながり方),
+              actuals: { 'YYYY-MM': 数値 } (月ごとの実績・手入力), actualAuto: 'sales' (一番上の売上：実績を自動で読む),
+              initiativeId (kind 'action' のとき：施策 initiative の記録ID) }] }
+  ```
+  - 計算した値（自動計算）は保存しない（表示のたびに `M.Tree.solve` で求める）。並び順は nodes の順
+  - 施策の担当者・期限・状態は施策の記録（initiative）が正。ツリーは ID でつなぐだけ。タスクは task の `initiative`（links）で施策につながる
+  - 文書全体が1つの単位で同期される（新しく保存した方が残る）。ツリーをすべて消すと nodes が空の文書になる（「まだ作っていない」と同じ表示）
 - 記録どうしのつながりは ID の配列（`links` 型）。被参照は計算で求める
 - 担当者 `owner` はメンバーのメールアドレス（小文字）か、以前の手入力の名前
 - タスクの Google ToDo 対応付け：`data.gTaskIds = { [自分のメール]: googleTaskId }`（人ごと）
@@ -93,4 +111,4 @@ orgs/{orgId}/files/{fileId_n}     { n, total, name, type, data(bytes) }   添付
 ## 7. オフラインと更新（sw.js）
 - ネット優先・キャッシュ予備（`fetch(..., {cache:'no-cache'})`）。APP_FILES をインストール時に `cache:'reload'` で保存
 - 新しい版を検知すると `skipWaiting` → `controllerchange` で1回だけ自動再読み込み（app.js）
-- ファイルを増減したら `CACHE` の版を上げる
+- ファイルを増減したら `CACHE` の版を上げる（2026-12-02 に v17：css/strategy-map.css・js/views-strategy-map.js を追加）

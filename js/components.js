@@ -496,8 +496,10 @@
     }
     return false;
   };
+  // a dialog built elsewhere (e.g. the strategy map) joins the same "unsaved input" check. form: any object with dirty()
+  UI.trackForm = (form, anchor) => { openForms.add({ form, anchor }); };
 
-  UI.validate = (fields, data) => {
+  UI.validate =(fields, data) => {
     const miss = fields.filter(f => f.required && U.isBlank(data[f.key]));
     return miss.length ? miss.map(f => f.label).join('、') + ' は必須です' : null;
   };

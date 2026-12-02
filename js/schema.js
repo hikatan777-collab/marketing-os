@@ -5,7 +5,7 @@
   M.NAV = [
     { group: 'WORKSPACE', jp: 'ダッシュボード', icon: '🏠', items: [['home', 'ホーム'], ['team', 'チームの仕事'], ['business', '事業管理']] },
     { group: 'SCHEDULE', jp: 'スケジュール', icon: '📅', items: [['calendar', 'カレンダー'], ['tasks', 'タスク管理'], ['mail', 'Gmail']] },
-    { group: 'MAP', jp: 'マーケティングマップ', icon: '🗺', items: [['flow', 'マーケティングマップ']] },
+    { group: 'MAP', jp: '戦略マップ', icon: '🗺', items: [['flow', '戦略マップ']] }, // route key stays 'flow' (was マーケティングマップ until 2026-12-02)
     { group: 'MONEY', jp: '顧客・財務', icon: '💴', items: [['customers', '顧客・商談'], ['pl', '損益計画と実績'], ['cashflow', '資金繰り'], ['breakeven', '損益分岐点']] },
     { group: 'RESEARCH', section: 'マーケティング', jp: 'リサーチ', step: 2, icon: '🔎', items: [['research', 'リサーチ概要'], ['r-market', '市場リサーチ'], ['r-customer', '顧客リサーチ'], ['r-competitor', '競合リサーチ'], ['benchmark', '競合ベンチマーク'],['r-company', '自社リサーチ'], ['r-sns', 'SNSリサーチ'], ['r-ad', '広告リサーチ'], ['r-review', '口コミリサーチ'], ['r-search', '検索リサーチ']] },
     { group: 'ANALYSIS', jp: '分析', step: 3, icon: '🧩', items: [['analysis', '分析概要'], ['pest', 'PEST分析'], ['fiveforces', '5フォース分析'], ['threec', '3C分析'], ['swot', 'SWOT分析'], ['crossswot', 'クロスSWOT分析'], ['vrio', 'VRIO分析'], ['needs', '顧客ニーズ分析'], ['insight', 'インサイト分析']] },

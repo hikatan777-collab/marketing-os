@@ -400,7 +400,68 @@
     });
   }
 
-  await t('統合', 'AI機能が完全に削除されている', () => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
+  // ---------- Strategy map & goal tree (js/views-strategy-map.js) ----------
+  {
+    const Tr = M.Tree, SMp = M.StrategyMap;
+    const nd = (id, parentId, unit, target, op = null, kind = 'kpi') => ({ id, parentId, unit, target, op, kind });
+    await t('戦略マップ', '目標ツリー：掛け算で、空欄の子を逆算（売上÷客単価＝客数）', () => {
+      const r = Tr.solve([nd('s', null, '円', 1000000, 'mul', 'goal'), nd('c', 's', '人', null), nd('p', 's', '円', 5000)]);
+      return near(r.values.c, 200) && r.computed.has('c') && !r.computed.has('s') && !Object.keys(r.mismatches).length;
+    });
+    await t('戦略マップ', '目標ツリー：足し算で、空欄の子を逆算（客数−新規＝リピート）', () => {
+      const r = Tr.solve([nd('c', null, '人', 200, 'sum'), nd('n', 'c', '人', 120), nd('r', 'c', '人', '')]);
+      return near(r.values.r, 80) && r.computed.has('r');
+    });
+    await t('戦略マップ', '目標ツリー：何段でもつながって計算され、空欄が2つ以上なら計算しない（0にしない）', () => {
+      const r = Tr.solve([nd('s', null, '円', 1000000, 'mul', 'goal'), nd('c', 's', '人', null, 'sum'), nd('p', 's', '円', null), nd('n', 'c', '人', 150), nd('r', 'c', '人', 50)]);
+      const r2 = Tr.solve([nd('s', null, '円', 1000000, 'mul', 'goal'), nd('c', 's', '人', null), nd('p', 's', '円', null)]);
+      return near(r.values.c, 200) && near(r.values.p, 5000) && r.computed.has('p') && r2.values.c === null && r2.values.p === null && r2.computed.size === 0;
+    });
+    await t('戦略マップ', '目標ツリー：全部入力済みで合わないときは警告し、入力した数字は変えない', () => {
+      const r = Tr.solve([nd('s', null, '円', 1000000, 'mul', 'goal'), nd('c', 's', '人', 100), nd('p', 's', '円', 5000)]);
+      return r.values.s === 1000000 && near(r.mismatches.s, 500000) && r.computed.size === 0;
+    });
+    await t('戦略マップ', '目標ツリー：％の単位は割合として掛け算（成約率20％ → 商談数を逆算）、0で割らない', () => {
+      const r = Tr.solve([nd('s', null, '円', 1000000, 'mul', 'goal'), nd('d', 's', '件', null), nd('k', 's', '%', 20), nd('u', 's', '円', 50000)]);
+      const r2 = Tr.solve([nd('s', null, '円', null, 'mul', 'goal'), nd('d', 's', '件', 100), nd('k', 's', '%', 20), nd('u', 's', '円', 50000)]);
+      const r3 = Tr.solve([nd('s', null, '円', 1000, 'mul', 'goal'), nd('d', 's', '件', null), nd('k', 's', '%', 0)]);
+      return near(r.values.d, 100) && near(r2.values.s, 1000000) && r3.values.d === null;
+    });
+    await t('戦略マップ', '目標ツリー：ひな形（店舗・EC＝客数×客単価、客数＝新規＋リピート）から客数を自動計算', () => {
+      const ns = Tr.makeTemplate('shop', { target: 2400000, price: 6000 });
+      const root = ns.find(n => !n.parentId), cust = ns.find(n => n.label === '客数');
+      const r = Tr.solve(ns);
+      const b = Tr.makeTemplate('btob', { target: 1000000, price: 50000, rate: 20 });
+      return ns.length === 5 && root.op === 'mul' && root.kind === 'goal' && cust.op === 'sum' && near(r.values[cust.id], 400) && r.computed.has(cust.id)
+        && near(Tr.solve(b).values[b.find(n => n.label === '商談数').id], 100) && Tr.makeTemplate('member', {}).length === 5;
+    });
+    await t('戦略マップ', '戦略マップのページ：6つのカード・進み具合・次にやること・目標ツリー・施策のつながり', async () => {
+      const b = S.createBiz({ name: '戦略マップテスト', salesTarget: 1200000, price: 4000, cost: 1500 });
+      location.hash = '#/flow'; await sleep(200);
+      const m = document.getElementById('main');
+      const a = m.innerText;
+      assert(m.querySelectorAll('.sm-card').length === 6, 'cards ' + m.querySelectorAll('.sm-card').length);
+      assert(/6つのうち/.test(a) && /次にやること/.test(a) && /目標ツリーを作る/.test(a) && /戦略マップ/.test(a), 'texts');
+      assert(/価格 ¥4,000/.test(a) && /途中/.test(a), 'price from the business is shown in card 3');
+      const tr = Tr.create('shop', { target: 1200000, price: 4000 });
+      const leaf = tr.nodes.find(n => n.label === '新規のお客様');
+      const init = Tr.addAction(Tr.get(), leaf.id, { title: 'チラシを配る', owner: '山田', due: '2026-12-20' });
+      M.render(); await sleep(200);
+      const a2 = m.innerText;
+      assert(S.get(init.id)?.data.title === 'チラシを配る' && Tr.get().nodes.some(n => n.kind === 'action' && n.initiativeId === init.id), 'initiative + node');
+      assert(m.querySelectorAll('.gt-chart .gt-node').length === 5 && /自動計算/.test(a2) && /300人/.test(a2) && /チラシを配る/.test(a2), 'tree ' + m.querySelectorAll('.gt-chart .gt-node').length);
+      const p = SMp.progress();
+      assert(p.steps[0].status === 'done' && p.steps[3].status === 'done' && p.steps[5].status === 'done' && p.steps[4].status === 'partial', 'statuses ' + p.steps.map(s => s.status).join());
+      S.remove(init.id); M.render(); await sleep(200);
+      const a3 = m.innerText;
+      location.hash = '#/home'; await sleep(200);
+      const home = m.innerText;
+      S.removeBiz(b.id);
+      return /（削除された施策）/.test(a3) && /6つのうち/.test(home) && /今月の売上目標/.test(home) && !/エラーが発生|undefined|NaN|\bnull\b/.test(a + a2 + a3 + home);
+    });
+  }
+
+  await t('統合', 'AI機能が完全に削除されている',() => !M.AI && !M.ROUTE_LABEL.ai && !document.getElementById('aipanel'));
   await t('統合', '全ページが描画エラーなく表示される', async () => {
     const bad = [];
     for (const r of Object.keys(M.ROUTE_LABEL)) { location.hash = '#/' + r; await sleep(60); const tx = document.getElementById('main').innerText; if (tx.includes('表示中にエラー') || /\bundefined\b|NaN/.test(tx)) bad.push(r); }
