@@ -680,6 +680,76 @@ table.list-tbl tr:focus-visible { outline: 2px solid var(--primary); outline-off
   .lines-row .lines-amt { text-align: left; align-self: center; }
   .lines-row .btn { justify-self: end; }
 }
+/* 種類つき（原価／変動費）と、項目＋金額だけ（固定費） */
+.lines.with-kind .lines-head, .lines.with-kind .lines-row { grid-template-columns: minmax(100px, 2fr) minmax(170px, 1.6fr) 60px 80px 96px 92px 40px; }
+.lines-row select.lines-kind { width: 100%; min-width: 0; font-size: 12.5px; }
+.lines.simple .lines-head, .lines.simple .lines-row { grid-template-columns: minmax(0, 1fr) 140px 40px; }
+@media (max-width: 760px) {
+  .lines.with-kind .lines-row { grid-template-columns: 1fr 1fr; }
+  .lines.with-kind .lines-row select.lines-kind { grid-column: 1 / -1; }
+  .lines.simple .lines-row { grid-template-columns: minmax(0, 1fr) 112px 44px; padding: 0; border: 0; }
+  .lines.simple .lines-row input:first-child { grid-column: auto; }
+}
+
+/* ---- お金の計算カード（js/money.js）---- */
+.money-card { container-type: inline-size; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: var(--sp-4); }
+.money-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
+.money-head h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.money-sub { margin: var(--sp-1) 0 var(--sp-2); }
+.money-step { border-top: 1px dashed var(--border); padding-top: var(--sp-3); margin-top: var(--sp-3); }
+.money-step-title { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; font-size: 14.5px; margin-bottom: var(--sp-2); }
+.money-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary-fill); color: #fff; font-size: 12px; font-weight: 800; flex-shrink: 0; }
+.money-grid .field { margin-bottom: var(--sp-2); }
+.money-toggle { margin-top: var(--sp-1); }
+.money-lines .lines { margin-top: var(--sp-2); }
+.money-warn { color: var(--bad); }
+.money-warn:empty { display: none; }
+.money-result { background: var(--primary-weak); border-radius: 10px; padding: var(--sp-3) var(--sp-4); }
+.money-big { font-size: 32px; font-weight: 800; line-height: 1.25; color: var(--primary-dark); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.money-big small { font-size: 13px; font-weight: 700; color: var(--text-2); margin-left: 4px; }
+.money-big.neg { color: var(--bad); }
+.money-big.unmeasured { color: var(--text-3); }
+.money-rate { font-size: 13.5px; }
+.money-rate b { font-size: 16px; }
+.money-note { margin: var(--sp-2) 0 0; }
+.money-bar { display: flex; height: 18px; border-radius: 999px; overflow: hidden; background: var(--surface-2); margin-top: var(--sp-3); }
+.money-seg { display: block; height: 100%; min-width: 2px; }
+.seg-cost { background: var(--primary); }
+.seg-var { background: var(--accent); }
+.seg-keep { background: var(--ok); }
+.money-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); font-size: 12.5px; }
+.money-key { display: inline-flex; align-items: center; gap: 4px; }
+.money-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.money-be-main { font-size: 15px; }
+.money-be-num { font-size: 24px; font-weight: 800; color: var(--primary-dark); margin: 0 2px; font-variant-numeric: tabular-nums; }
+.money-be-target { margin-top: var(--sp-1); }
+.money-links { margin-top: var(--sp-2); }
+.money-cert { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border-radius: 10px; }
+.money-cert-grid { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.money-cert-item { display: inline-flex; align-items: center; gap: 6px; }
+.money-cert-item select.cert { width: 92px; font-size: 12px; }
+/* 狭いカード（スマホ・ドロワー内など）では内訳の行を縦に積む */
+@container (max-width: 820px) {
+  .money-card .lines-head { display: none; }
+  /* 2段：1段目＝品目（＋種類）、2段目＝数量・単位・単価・金額・✕ */
+  .money-card .lines .lines-row, .money-card .lines.with-kind .lines-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(72px, auto) 40px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+  .money-card .lines-row input:first-child { grid-column: 1 / -1; }
+  .money-card .lines.with-kind .lines-row input:first-child { grid-column: span 3; }
+  .money-card .lines-row select.lines-kind { grid-column: span 2; }
+  .money-card .lines-row .lines-amt { text-align: right; }
+  .money-card .lines-row .btn { justify-self: end; }
+  .money-card .lines.simple .lines-head { display: grid; }
+  .money-card .lines.simple .lines-head, .money-card .lines.simple .lines-row { grid-template-columns: minmax(0, 1fr) 112px 44px; padding: 0; border: 0; }
+  .money-card .lines.simple .lines-row input:first-child { grid-column: auto; }
+}
+/* スマホ幅：縦に積む（品目・種類は1行ずつ、その下に2列） */
+@container (max-width: 480px) {
+  .money-card .lines .lines-row, .money-card .lines.with-kind .lines-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .money-card .lines.with-kind .lines-row input:first-child, .money-card .lines-row select.lines-kind { grid-column: 1 / -1; }
+  .money-card .lines-row .lines-amt { text-align: left; }
+  .money-card .money-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) { .money-card { padding: var(--sp-3); } .money-big { font-size: 28px; } }
 /* ---- 保存ボタン（入力のあるページの右下）---- */
 .save-bar { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 6px 20px rgba(20, 40, 80, .18); }
 .save-bar-state { font-size: 12px; color: var(--text-3); white-space: nowrap; }

@@ -59,6 +59,7 @@
   await t('その他', 'VRIO判定', () => C.vrio({ v: 'yes', r: 'yes', i: 'yes', o: 'yes' }).label === '持続的な競争優位' && C.vrio({ v: 'no' }).label === '競争劣位');
   await t('その他', '粗利率（事業管理）', () => near(C.bizMargin({ price: 5000, cost: 3000, varCost: 500 }).pct, 30));
   await t('その他', 'CSVの引用符・カンマ・改行', () => { const p = U.parseCSV(U.toCSV([['a,b', 'x"y', '1\n2']])); return p[0][0] === 'a,b' && p[0][1] === 'x"y' && p[0][2] === '1\n2'; });
+  await t('その他', 'CSV書き出しで内訳の表が読める文字になる', () => U.toCSV([[[{ name: '材料A', qty: 0.5, unit: 'kg', unitPrice: 1200 }, { name: '包装', unitPrice: 30 }]]]) === '材料A 0.5kg ×1200|包装 ×30');
   await t('その他', 'CSV書き出しで数式を無害化（数値はそのまま・取り込みで元に戻る）', () => {
     const s = U.toCSV([['=1+1', '-5', -5, '@x', '-1,200', '12%', '- メモ']]);
     const p = U.parseCSV(s)[0];
@@ -97,6 +98,69 @@
     const t1 = M.UI.linesTotal(L);
     return t1.total === 1630 && t1.count === 3 && M.UI.linesTotal([]) === null && M.UI.linesTotal(null) === null && M.UI.lineAmount({ qty: 'x', unitPrice: 100 }) === null;
   });
+  // ---------- お金の計算カード (js/money.js) ----------
+  {
+    const Mo = M.Money;
+    await t('お金の計算', '内訳の種類で原価と変動費に分けて合計する（古い原価の内訳はすべて原価）', () => {
+      const d = { costLines: [{ name: '材料A', qty: 2, unitPrice: 500 }] };
+      const rows = Mo.joinLines(d);
+      assert(rows.length === 1 && rows[0].kind === 'cost', 'old costLines → 原価');
+      rows.push({ name: '送料', unitPrice: 600, kind: 'var' }, { name: '決済手数料', qty: 1, unitPrice: 180, kind: 'var' }, { name: '包装材', unitPrice: 50, kind: 'cost' });
+      Mo.applyCostLines(d, rows);
+      return d.cost === 1050 && d.varCost === 780 && d.costLines.length === 2 && d.varLines.length === 2 && !('kind' in d.costLines[0]) && !('kind' in d.varLines[0]);
+    });
+    await t('お金の計算', '1つあたり残るお金と率（販売価格−原価−変動費）', () => {
+      const r = Mo.calc({ price: 5000, cost: 3000, varCost: 500 });
+      return r.unit === 1500 && near(r.pct, 30) && near(r.pct, C.bizMargin({ price: 5000, cost: 3000, varCost: 500 }).pct) && r.varMissing === false && r.missing.length === 0;
+    });
+    await t('お金の計算', '損益分岐点の数＝固定費÷1つあたり残るお金（切り上げ）、目標利益に必要な数', () => {
+      const r = Mo.calc({ price: 5000, cost: 1500, varCost: 500, fixedCost: 300000, profitTarget: 300000 });
+      const r2 = Mo.calc({ price: 5980, cost: 3200, varCost: 600, fixedCost: 450000 });
+      const neg = Mo.calc({ price: 1000, cost: 900, varCost: 200, fixedCost: 1000 });
+      return r.beUnits === 100 && r.targetUnits === 200 && r.beSales === 500000 && r2.beUnits === 207 && r2.targetUnits === null && neg.unit === -100 && neg.beUnits === null;
+    });
+    await t('お金の計算', '固定費の内訳の合計が固定費になる（内訳がなければ1つの金額を1行にする）', () => {
+      const d = { fixedCost: 200000 };
+      const seeded = Mo.fixedRows(d);
+      Mo.applyFixedLines(d, [{ name: '家賃', unitPrice: 150000 }, { name: '人件費', unitPrice: 250000 }, { name: 'メモだけ' }]);
+      const e = Mo.applyFixedLines({ fixedCost: 5 }, null);
+      return seeded.length === 1 && seeded[0].unitPrice === 200000 && d.fixedCost === 400000 && d.fixedLines.length === 3 && e.fixedCost === null && e.fixedLines === null;
+    });
+    await t('お金の計算', '未入力は0にしない（null と「足りない数字」の案内）', () => {
+      const a = Mo.calc({ price: 5000 }), b = Mo.calc({ price: 5000, cost: 3000 }), c = Mo.calc({});
+      const d = Mo.applyCostLines({}, [{ name: '材料', kind: 'cost' }, { name: '送料', kind: 'var' }]);
+      return a.unit === null && a.pct === null && a.missing.join() === '原価' && a.beUnits === null
+        && b.unit === 2000 && b.varMissing === true && b.beUnits === null && c.missing.join() === '販売価格,原価'
+        && d.cost === null && d.varCost === null && Mo.calc({ price: 0, cost: 1 }).priceZero === true;
+    });
+    await t('お金の計算', '古いデータ（内訳なしの原価・変動費の金額）もそのまま計算でき、内訳にしても金額が変わらない', () => {
+      const old = { price: 5980, cost: 3200, varCost: 600, fixedCost: 450000 };
+      const r = Mo.calc(old);
+      const rows = Mo.joinLines(old);
+      const d = Mo.applyCostLines(Object.assign({}, old), rows);
+      const mixed = Mo.joinLines({ costLines: [{ name: '材料', unitPrice: 1000 }], cost: 1000, varCost: 300 });
+      return r.unit === 2180 && r.beUnits === 207 && rows.length === 2 && d.cost === 3200 && d.varCost === 600
+        && mixed.length === 2 && mixed[1].kind === 'var' && mixed[1].unitPrice === 300 && Mo.counter('1セット') === 'セット' && Mo.counter('') === '個';
+    });
+    await t('お金の計算', '事業管理にカードが表示され、入力するとすぐ計算し直す', async () => {
+      const b = S.createBiz({ name: 'お金カードテスト', price: 5000, cost: 3000, varCost: 500, fixedCost: 150000, profitTarget: 150000 });
+      S.setCurrentBiz(b.id);
+      location.hash = '#/business'; await sleep(200);
+      const main = document.getElementById('main');
+      const card = main.querySelector('.money-card');
+      const before = card ? card.innerText : '';
+      const price = card && card.querySelector('input[aria-label="販売価格（円）"]');
+      if (price) { price.value = '6000'; price.dispatchEvent(new Event('input', { bubbles: true })); }
+      const after = card ? card.innerText : '';
+      await sleep(500);
+      const saved = S.businesses().find(x => x.id === b.id)?.data.price;
+      const separate = [...main.querySelectorAll('label.fl')].some(l => /原価の内訳|変動費（円\/件）/.test(l.textContent));
+      S.removeBiz(b.id);
+      return !!card && /1つ売れたら、いくら残る？/.test(before) && /¥1,500/.test(before) && /月に\s*100個/.test(before) && /200個／月/.test(before)
+        && /¥2,500/.test(after) && /60個/.test(after) && saved === 6000 && !separate;
+    });
+  }
+
   await t('カレンダー', 'タスクは予定日に表示（空欄なら期限の日、期限が別の日なら⏰も）', () => {
     const ev = M.taskEvents([{ id: 'a', data: { title: 'A', date: '2026-04-01', due: '2026-04-05', status: '未着手' } }, { id: 'b', data: { title: 'B', due: '2026-04-07', status: '完了' } }, { id: 'c', data: { title: 'C' } }]);
     const a = ev.filter(e => e.id === 'a').map(e => e.date).sort().join(), b = ev.filter(e => e.id === 'b');

@@ -36,7 +36,9 @@ window.MOS = window.MOS || {};
   };
   // CSV (export). A cell starting with = + - @ (or tab / CR) would run as a formula in Excel: put ' in front. Plain numbers stay as they are
   U.toCSV = (rows) => rows.map(r => r.map(c => {
-    let s = c == null ? '' : (Array.isArray(c) ? c.join('|') : String(c));
+    // breakdown lines [{name, qty, unit, unitPrice}] → 「材料A 0.5kg×1200」 so the CSV stays readable
+    const cellText = (x) => (x && typeof x === 'object') ? [x.name, (x.qty ?? '') + (x.unit || ''), x.unitPrice != null ? '×' + x.unitPrice : ''].filter(v => v !== '' && v != null).join(' ') || JSON.stringify(x) : x;
+    let s = c == null ? '' : (Array.isArray(c) ? c.map(cellText).join('|') : String(cellText(c)));
     if (typeof c !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d,]*(\.\d+)?%?$/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(',')).join('\r\n');

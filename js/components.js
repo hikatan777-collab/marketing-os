@@ -183,33 +183,46 @@
     const amounts = (Array.isArray(lines) ? lines : []).map(UI.lineAmount).filter(a => a != null);
     return amounts.length ? { total: amounts.reduce((a, b) => a + b, 0), count: amounts.length } : null;
   };
+  // fd.kinds = [[value, label], …] adds a 種類 select to each row (row.kind; js/money.js splits 原価 / 変動費).
+  // fd.simple = only 項目 + 金額 (e.g. monthly fixed costs; the amount is stored as unitPrice with qty blank = 1).
+  // fd.totalText(rows) replaces the 合計 text, fd.totalLabel its label.
   UI.linesInput = (value, set, fd = {}) => {
     let rows = Array.isArray(value) ? U.clone(value) : [];
-    const wrap = h('div.lines');
+    const kinds = fd.kinds || null, simple = !!fd.simple;
+    const wrap = h('div.lines' + (kinds ? '.with-kind' : '') + (simple ? '.simple' : ''));
+    if (kinds) rows.forEach(r => { if (!r.kind) r.kind = kinds[0][0]; });
     const emit = () => { const clean = rows.filter(r => !U.isBlank(r.name) || !U.isBlank(r.qty) || !U.isBlank(r.unit) || !U.isBlank(r.unitPrice)); set(clean.length ? U.clone(clean) : null); };
     const draw = () => {
       wrap.innerHTML = '';
       const total = h('b');
-      const showTotal = () => { const t = UI.linesTotal(rows); total.textContent = t ? U.yen(t.total) : '—'; };
+      const showTotal = () => { if (fd.totalText) { total.textContent = fd.totalText(rows); return; } const t = UI.linesTotal(rows); total.textContent = t ? U.yen(t.total) : '—'; };
       const cell = (r, k, ph, opt = {}) => {
-        const el = h('input', { type: 'text', value: r[k] ?? '', placeholder: ph, 'aria-label': ph, inputmode: opt.num ? 'decimal' : null });
+        const el = h('input', { type: 'text', value: r[k] ?? '', placeholder: ph, 'aria-label': opt.aria || ph, inputmode: opt.num ? 'decimal' : null });
         el.addEventListener('input', () => { const raw = el.value.trim(); r[k] = opt.num ? (raw === '' ? null : (U.num(raw) ?? raw)) : el.value; amt(); showTotal(); emit(); });
         return el;
       };
+      const kindSel = (r) => {
+        const s = h('select.lines-kind', { 'aria-label': '種類' }, kinds.map(([v, l]) => h('option', { value: v, selected: r.kind === v }, l)));
+        s.addEventListener('change', () => { r.kind = s.value; showTotal(); emit(); });
+        return s;
+      };
       const amtEls = [];
       const amt = () => amtEls.forEach(([r, el]) => { const a = UI.lineAmount(r); el.textContent = a == null ? '—' : U.yen(a); });
-      wrap.append(h('div.lines-head', h('span', '品目'), h('span', '数量'), h('span', '単位'), h('span', '単価（円）'), h('span', '金額'), h('span')));
+      wrap.append(simple
+        ? h('div.lines-head', h('span', '項目'), h('span', fd.amountHead || '金額（円）'), h('span'))
+        : h('div.lines-head', h('span', '品目'), kinds ? h('span', '種類') : null, h('span', '数量'), h('span', '単位'), h('span', '単価（円）'), h('span', '金額'), h('span')));
       rows.forEach((r, i) => {
         const a = h('span.lines-amt');
-        amtEls.push([r, a]);
-        wrap.append(h('div.lines-row',
-          cell(r, 'name', fd.namePh || '品目（例：材料A）'), cell(r, 'qty', '数量', { num: true }), cell(r, 'unit', '単位（例：個・kg・時間）'), cell(r, 'unitPrice', '単価', { num: true }), a,
-          h('button.btn.sm.ghost', { type: 'button', 'aria-label': 'この行を消す', title: 'この行を消す', on: { click: () => { rows.splice(i, 1); emit(); draw(); } } }, '✕')));
+        if (!simple) amtEls.push([r, a]);
+        const del = h('button.btn.sm.ghost', { type: 'button', 'aria-label': 'この行を消す', title: 'この行を消す', on: { click: () => { rows.splice(i, 1); emit(); draw(); } } }, '✕');
+        wrap.append(simple
+          ? h('div.lines-row', cell(r, 'name', fd.namePh || '項目'), cell(r, 'unitPrice', '金額', { num: true, aria: fd.amountHead || '金額' }), del)
+          : h('div.lines-row', cell(r, 'name', fd.namePh || '品目（例：材料A）'), kinds ? kindSel(r) : null, cell(r, 'qty', '数量', { num: true }), cell(r, 'unit', '単位（例：個・kg・時間）'), cell(r, 'unitPrice', '単価', { num: true }), a, del));
       });
       amt(); showTotal();
       wrap.append(h('div.lines-foot',
-        h('button.btn.sm', { type: 'button', on: { click: () => { rows.push({ name: '', qty: null, unit: '', unitPrice: null }); draw(); wrap.querySelector('.lines-row:last-of-type input')?.focus(); } } }, '＋ 行を追加'),
-        h('span', '合計 ', total)));
+        h('button.btn.sm', { type: 'button', on: { click: () => { rows.push(Object.assign({ name: '', qty: null, unit: '', unitPrice: null }, kinds ? { kind: kinds[0][0] } : {})); draw(); [...wrap.querySelectorAll('.lines-row')].pop()?.querySelector('input')?.focus(); } } }, '＋ 行を追加'),
+        h('span', (fd.totalLabel || '合計') + ' ', total)));
     };
     draw();
     return wrap;
@@ -422,7 +435,21 @@
     const sections = [];
     let sec = null, curGroup;
     const computedEls = [], inputsByKey = {};
+    // fields marked money:true (price, cost, … in js/schema.js) are shown together as one お金の計算 card (js/money.js)
+    let moneyCard = null;
     fields.forEach(fd => {
+      if (fd.money && UI.moneyCard) {
+        if (moneyCard) return;
+        const mf = fields.filter(x => x.money), keys = mf.map(x => x.key);
+        moneyCard = UI.moneyCard(data, () => { refreshComputed(); opts.onChange && opts.onChange(data); },
+          { fixed: keys.includes('fixedCost'), certKeys: opts.certainty ? mf.filter(x => x.certainty).map(x => x.key) : [] });
+        curGroup = '\u0000money';
+        sec = { title: null, grid: h('div.form-grid'), items: [] };
+        el.appendChild(sec.grid); sections.push(sec);
+        const box = h('div.field.full', moneyCard);
+        sec.grid.appendChild(box); sec.items.push({ box, basic: true });
+        return;
+      }
       if (!sec || fd.group !== curGroup) {
         curGroup = fd.group;
         sec = { title: fd.group ? h('div.form-group-title', fd.group) : null, grid: h('div.form-grid'), items: [] };
@@ -442,7 +469,7 @@
             const t = UI.linesTotal(v);
             if (t) { data[fd.target] = t.total; const ti = inputsByKey[fd.target]?.querySelector('input'); if (ti) ti.value = t.total; }
           }
-          refreshComputed(); opts.onChange && opts.onChange(data);
+          refreshAll(); opts.onChange && opts.onChange(data);
         });
         inputsByKey[fd.key] = input;
       }
@@ -474,13 +501,14 @@
       btn.addEventListener('click', () => { note.textContent = simple ? '✏️ かんたん入力：まずは表示されている項目だけでOKです。分かる所から書きましょう。' : '📋 すべての項目を表示中。空欄のままでも保存できます。'; });
       apply();
     }
-    const refreshComputed = () => computedEls.forEach(([fd, box]) => {
+    const refreshComputed = () => { computedEls.forEach(([fd, box]) => {
       if (fd.compute === 'bizMargin') {
         const r = M.Calc.bizMargin(data);
         box.innerHTML = '';
         box.append(r ? h('span', h('b', U.pct(r.pct)), h('span.muted.small', `（1件あたり粗利 ${U.yen(r.unit)}${r.varMissing ? '・変動費未入力のため含まず' : ''}）`)) : h('span.muted', '販売価格と原価を入力すると自動計算されます'));
       }
-    });
+    }); };
+    const refreshAll = () => { refreshComputed(); moneyCard && moneyCard.refresh(); };
     refreshComputed();
     const changes = () => UI.changedFields(base, data);
     return { el, data, get: () => data, changes, dirty: () => Object.keys(changes()).length > 0, markClean: () => { base = U.clone(data); } };

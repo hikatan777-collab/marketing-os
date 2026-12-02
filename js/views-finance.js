@@ -177,7 +177,8 @@
     const biz = S.currentBiz().data;
     const doc = S.doc('breakeven', {});
     const val = (k, dflt) => (doc[k] != null && doc[k] !== '' ? doc[k] : dflt);
-    const inputs = { fixed: val('fixed', biz.fixedCost), price: val('price', biz.price), varCost: val('varCost', biz.varCost ?? biz.cost), units: val('units', null), targetProfit: val('targetProfit', biz.profitTarget) };
+    // 1件あたりの費用の初期値 = 原価 + 変動費（事業管理の「お金の計算」と同じ。どちらも空欄なら空欄）
+    const inputs = { fixed: val('fixed', biz.fixedCost), price: val('price', biz.price), varCost: val('varCost', sumKnown(biz.cost, biz.varCost)), units: val('units', null), targetProfit: val('targetProfit', biz.profitTarget) };
     const r = F.breakeven(inputs);
     const field = (label, k, help) => { const el = h('input', { type: 'text', inputmode: 'numeric', value: inputs[k] ?? '' }); el.addEventListener('change', () => { doc[k] = U.num(el.value); S.saveDoc('breakeven', doc); M.render(); }); return h('div.field', h('label.fl', label), el, help ? h('div.help', help) : null); };
     let chart = null;
@@ -187,7 +188,7 @@
       chart = M.Charts.line(xs.map(x => x + '件'), [{ name: '売上', values: xs.map(x => x * num(inputs.price)) }, { name: '費用（固定費＋変動費）', values: xs.map(x => num(inputs.fixed) + x * (num(inputs.varCost) || 0)), color: '#DC2626' }]);
     }
     return M.page('breakeven', '損益分岐点', '利益がゼロになる（赤字と黒字の境目の）売上・販売数を計算します。初期値は事業管理の数字です。', h('div',
-      h('div.card', h('div.form-grid', field('固定費（円/月）', 'fixed', '売れても売れなくてもかかる費用：家賃・人件費など'), field('販売価格（円/件）', 'price'), field('変動費（円/件）', 'varCost', '1件売れるごとにかかる費用：原価・送料・決済手数料など'), field('今の販売数（件/月）', 'units', '空欄でもOK'), field('目標利益（円/月）', 'targetProfit'))),
+      h('div.card', h('div.form-grid', field('固定費（円/月）', 'fixed', '売れても売れなくてもかかる費用：家賃・人件費など'), field('販売価格（円/件）', 'price'), field('変動費（円/件）', 'varCost', '1件売れるごとにかかる費用：原価・送料・決済手数料など（初期値は事業管理の原価＋送料・手数料など）'), field('今の販売数（件/月）', 'units', '空欄でもOK'), field('目標利益（円/月）', 'targetProfit'))),
       r ? h('div', { style: { marginTop: '14px' } },
         h('div.grid.g4', UI.stat('損益分岐点の売上', U.yen(r.beSales), '月あたり'), UI.stat('損益分岐点の販売数', U.fmt(Math.ceil(r.beUnits)) + '件', '月あたり'), UI.stat('1件あたりの儲け（限界利益）', U.yen(r.cm), '限界利益率 ' + U.pct(r.ratio, 1)),
           UI.stat(r.targetUnits != null ? '目標利益に必要な販売数' : '安全余裕率', r.targetUnits != null ? U.fmt(Math.ceil(r.targetUnits)) + '件' : (r.safety != null ? U.pct(r.safety, 1) : null), r.safety != null ? '安全余裕率 ' + U.pct(r.safety, 1) + '（プラスなら黒字）' : '今の販売数を入れると表示')),

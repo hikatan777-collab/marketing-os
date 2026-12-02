@@ -24,7 +24,8 @@
 | content.js | 文言データ：ガイド、用語集、学習、12ステップ `M.FLOW`、記入例、かんたん入力の項目 |
 | calc.js | 計算・判断ロジック（`M.Calc`） |
 | schema.js | メニュー `M.NAV`（サイドバーに出すのは `M.NAV_MENU`＝6つの質問の順。旧12ステップのグループは hidden で残す）、選択肢 `M.OPT`、記録の定義 `M.ENTITIES`（`def()`）、事業の項目 |
-| components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files…）、記録の引き出し、根拠をたどる、用語の「?」。`UI.trackForm(form, anchor)` で独自のダイアログも「保存せずに閉じますか？」の確認に加わる |
+| components.js | 部品 `M.UI`：フォーム（型：text/number/date/select/member/links/files/lines…）、記録の引き出し、根拠をたどる、用語の「?」。`UI.trackForm(form, anchor)` で独自のダイアログも「保存せずに閉じますか？」の確認に加わる。`UI.form` は `money: true` の項目をまとめて「お金の計算カード」（money.js）で表示する。内訳の表 `UI.linesInput` は `kinds`（行ごとの種類の選択）・`simple`（項目＋金額だけ）・`totalText` に対応 |
+| money.js | お金の計算カード `UI.moneyCard(data, onChange, { fixed, certKeys })` と計算 `M.Money`（`joinLines`・`applyCostLines`・`fixedRows`・`applyFixedLines`・`calc`・`counter`）。components.js の後に読み込む |
 | charts.js | SVGグラフ `M.Charts`（line/bar/pie/scatter/funnel/heat/hbar/radar） |
 | views-*.js | 各ページ（home・entity・analysis・strategy・design・operation・improve・system・mail・org・finance・bench） |
 | google.js | Googleログイン共通（`M.Google`：スコープ、トークン、`authorize`、`api`） |
@@ -53,6 +54,15 @@ state = {
 }
 files（別ストア）：添付ファイルの Blob（キー＝fileId）
 ```
+- お金の項目（事業の data と、商品 product の data。2026-12-02）：
+  ```
+  priceUnit, price, priceLines:[{name, qty, unit, unitPrice}],   // 販売価格と内訳（合計 → price）
+  cost,    costLines:[…同じ形…],     // 原価と、種類「材料・仕入れ（原価）」の内訳行（合計 → cost）
+  varCost, varLines:[…同じ形…],     // 変動費と、種類「送料・手数料など（変動費）」の内訳行（合計 → varCost）※新規
+  fixedCost, fixedLines:[{name, qty:null, unit:'', unitPrice}]   // 事業のみ。固定費（円/月）と内訳（金額は unitPrice）※新規
+  price__c, cost__c, varCost__c, fixedCost__c                    // 事業のみ。確度（未確定／仮設定／確定）
+  ```
+  画面では原価と変動費の内訳を1つの表で入力し、行の `kind`（cost / var）で costLines と varLines に分けて保存する（保存する行には kind を書かない）。以前のデータ（costLines だけ、または内訳なしの金額だけ）はそのまま読める：costLines はすべて原価。内訳にしたとき、金額のある行がない方の金額は1行として表に入れるので、最初の編集で値は変わらない。データの移行処理は不要（新しい項目は空欄＝なし）
 - 記録の種類（type）：r-market, r-customer, r-competitor, r-company, r-sns, r-ad, r-review, r-search, segment, persona, strategyCandidate, product, channel, appeal, content, kpi, initiative, task, budget, issue, hypothesis, experiment, improvement, knowledge, idea, term, actual, bench, benchsnap, plmonth, cashitem, customer
 - 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven, strategyMap, goalTree 等
 - 戦略マップの答え（文書 `strategyMap`、事業ごと）：
