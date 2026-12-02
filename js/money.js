@@ -1,8 +1,10 @@
 /* Marketing OS — お金の計算カード「1つ売れたら、いくら残る？」(business page and product form).
    One card for the price, the per-unit costs (原価 / 変動費 in one breakdown table), the monthly fixed costs,
    and live results (1つあたり残るお金・率・損益分岐点). It writes into the same keys as before:
-   price / priceLines, cost / costLines (原価 lines), varCost / varLines (変動費 lines), fixedCost / fixedLines.
-   Missing numbers stay null and are shown as "—" (never 0). */
+   price / priceLines, cost / costLines (原価 lines), varCost / varLines (変動費 lines), laborCost / laborLines
+   (人件費 lines: 作業・施工の手間, per 1件), fixedCost / fixedLines.
+   Missing numbers stay null and are shown as "—" (never 0). laborCost stays undefined until 人件費 is used,
+   so old data computes and reads exactly as before. */
 'use strict';
 (function (M) {
   const { h, U, UI } = M;
@@ -11,8 +13,8 @@
   const yen = (v) => (v == null ? '—' : U.yen(v));
   const ceil = (x) => Math.ceil(x - 1e-9); // 100.0000000001 (floating point) still counts as 100
 
-  Money.KINDS = [['cost', '材料・仕入れ（原価）'], ['var', '送料・手数料など（変動費）']];
-  const KIND_LABEL = { cost: '原価', var: '送料・手数料など' };
+  Money.KINDS = [['cost', '材料・仕入れ（原価）'], ['var', '送料・手数料など（変動費）'], ['labor', '人件費（作業・施工の手間）']];
+  Money.LABOR_EXAMPLE = '例：作業 2人×4時間＝8時間 × 時給2,500円';
 
   const arr = (v) => (Array.isArray(v) ? v : []);
   const r6 = (x) => Math.round(x * 1e6) / 1e6; // 3500 × 30.1 without floating-point noise
@@ -39,7 +41,7 @@
   Money.isAutoUnit = (u) => U.isBlank(u) || /^1件（[^）]*）$/.test(String(u).trim());
   Money.autoUnit = (d) => { const a = num(d.areaPerSale); return a == null ? null : '1件（' + U.fmt(a) + Money.areaUnit(d) + '）'; };
   // after 単価・面積・単位・mode change: fill price and 販売単位 (area mode, only when both inputs are there),
-  // and recount cost/varCost when some line is 「㎡あたり」
+  // and recount cost/varCost/laborCost when some line is 「㎡あたり」 (laborCost only when there are 人件費 lines)
   Money.applyArea = (d) => {
     if (Money.isArea(d)) {
       const p = Money.areaPrice(d);
@@ -47,9 +49,10 @@
       const au = Money.autoUnit(d);
       if (au && Money.isAutoUnit(d.priceUnit)) d.priceUnit = au;
     }
-    if ([...arr(d.costLines), ...arr(d.varLines)].some(l => l && l.perArea)) {
+    if ([...arr(d.costLines), ...arr(d.varLines), ...arr(d.laborLines)].some(l => l && l.perArea)) {
       const ctx = Money.lineCtx(d);
       d.cost = total(d.costLines, ctx); d.varCost = total(d.varLines, ctx);
+      if (arr(d.laborLines).length) d.laborCost = total(d.laborLines, ctx);
     }
     return d;
   };
@@ -59,20 +62,25 @@
   // rows of the one "1つ売れるごとにかかるお金" table. Old data: costLines all count as 原価.
   // A plain amount without priced lines (old data or typed as a single number) becomes one row, so nothing is lost on the first edit.
   Money.joinLines = (d) => {
-    const cl = Array.isArray(d.costLines) ? d.costLines : [], vl = Array.isArray(d.varLines) ? d.varLines : [];
-    const rows = [...cl.map(r => Object.assign({}, r, { kind: 'cost' })), ...vl.map(r => Object.assign({}, r, { kind: 'var' }))];
+    const cl = arr(d.costLines), vl = arr(d.varLines), ll = arr(d.laborLines);
+    const rows = [...cl.map(r => Object.assign({}, r, { kind: 'cost' })), ...vl.map(r => Object.assign({}, r, { kind: 'var' })), ...ll.map(r => Object.assign({}, r, { kind: 'labor' }))];
     // (counted without the area: a 「㎡あたり」 line with a price counts as priced even while the area is blank)
     if (total(cl) == null && num(d.cost) != null) rows.unshift({ name: '原価', qty: null, unit: '', unitPrice: num(d.cost), kind: 'cost' });
-    if (total(vl) == null && num(d.varCost) != null) rows.push({ name: '送料・手数料など', qty: null, unit: '', unitPrice: num(d.varCost), kind: 'var' });
+    if (total(vl) == null && num(d.varCost) != null) rows.splice(rows.length - ll.length, 0, { name: '送料・手数料など', qty: null, unit: '', unitPrice: num(d.varCost), kind: 'var' });
+    if (total(ll) == null && num(d.laborCost) != null) rows.push({ name: '人件費', qty: null, unit: '', unitPrice: num(d.laborCost), kind: 'labor' });
     return rows;
   };
-  // the table → costLines/cost (原価 lines) and varLines/varCost (変動費 lines). A kind without priced lines → null (not 0)
+  // the table → costLines/cost (原価 lines), varLines/varCost (変動費 lines) and laborLines/laborCost (人件費 lines).
+  // A kind without priced lines → null (not 0). 人件費 that was never used stays undefined (no 「未入力」 note for old data).
   Money.applyCostLines = (d, rows) => {
     rows = Array.isArray(rows) ? rows : [];
-    const c = rows.filter(r => r.kind !== 'var').map(strip), v = rows.filter(r => r.kind === 'var').map(strip);
+    const of = (k) => rows.filter(r => (r.kind === 'var' || r.kind === 'labor' ? r.kind : 'cost') === k).map(strip);
+    const c = of('cost'), v = of('var'), l = of('labor');
     d.costLines = c.length ? c : null; d.varLines = v.length ? v : null;
     const ctx = Money.lineCtx(d);
     d.cost = total(c, ctx); d.varCost = total(v, ctx);
+    if (l.length || d.laborLines != null) d.laborLines = l.length ? l : null;
+    if (l.length || d.laborCost !== undefined) d.laborCost = total(l, ctx);
     return d;
   };
   Money.fixedRows = (d) => {
@@ -87,24 +95,25 @@
   };
 
   // results. unit/pct follow M.Calc.bizMargin (送料などが空欄なら引かずに注記), break-even follows M.Fin.breakeven
-  // with 1件あたりの費用 = 原価 + 変動費. Every result is null when a needed number is missing.
+  // with 1件あたりの費用 = 原価 + 変動費 + 人件費. Every result is null when a needed number is missing.
   // Area mode: price = 単価 × 1件あたりの面積 (not the stored price), plus perAreaUnit (1㎡あたり残るお金 = unit ÷ 面積)
   // and beArea / targetArea (= 件数（切り上げ）× 1件あたりの面積).
   Money.calc = (d) => {
     const area = Money.isArea(d), ap = area ? Money.areaPrice(d) : null;
-    const price = area ? ap.price : num(d.price), cost = num(d.cost), varCost = num(d.varCost), fixed = num(d.fixedCost), target = num(d.profitTarget);
-    const m = M.Calc.bizMargin({ price, cost, varCost });
+    const price = area ? ap.price : num(d.price), cost = num(d.cost), varCost = num(d.varCost), laborCost = num(d.laborCost), fixed = num(d.fixedCost), target = num(d.profitTarget);
+    const m = M.Calc.bizMargin({ price, cost, varCost, laborCost: d.laborCost, laborLines: d.laborLines });
     const missing = [];
     if (price == null) { if (area) missing.push(...ap.missing); else missing.push('販売価格'); }
     // a cost that is unknown only because the area is blank is already covered by 「1件あたりの面積」
     if (cost == null && !(area && ap.area == null && needsArea(d.costLines, Money.lineCtx(d)))) missing.push('原価');
-    const out = { price, cost, varCost, fixed, target, unit: m ? m.unit : null, pct: m ? m.pct : null, varMissing: varCost == null, missing,
+    const out = { price, cost, varCost, laborCost, fixed, target, unit: m ? m.unit : null, pct: m ? m.pct : null, varMissing: varCost == null,
+      laborMissing: laborCost == null && M.Calc.laborUsed(d), missing,
       priceZero: price === 0, beUnits: null, beSales: null, targetUnits: null,
       areaMode: area, areaUnit: area ? Money.areaUnit(d) : null, area: area ? ap.area : null, rate: area ? ap.rate : null,
       perAreaUnit: null, beArea: null, targetArea: null };
     if (area && m && ap.area > 0) out.perAreaUnit = m.unit / ap.area;
     if (m && fixed != null && m.unit > 0 && M.Fin?.breakeven) {
-      const be = M.Fin.breakeven({ fixed, price, varCost: cost + (varCost ?? 0), targetProfit: target });
+      const be = M.Fin.breakeven({ fixed, price, varCost: cost + (varCost ?? 0) + (laborCost ?? 0), targetProfit: target });
       if (be) { out.beUnits = ceil(be.beUnits); out.beSales = be.beSales; out.targetUnits = be.targetUnits != null ? ceil(be.targetUnits) : null; }
       if (area && ap.area != null) {
         if (out.beUnits != null) out.beArea = r6(out.beUnits * ap.area);
@@ -203,30 +212,36 @@
 
     // ---- ② 1つ売れるごとにかかるお金 ----
     const costBox = h('div');
-    let costLinesMode = !U.isBlank(data.costLines) || !U.isBlank(data.varLines);
+    let costLinesMode = !U.isBlank(data.costLines) || !U.isBlank(data.varLines) || !U.isBlank(data.laborLines);
+    // 人件費 = 1件ごとの作業・施工の手間。毎月決まった給料は固定費（product form has no ④, so name the business page）
+    const fixedPayNote = '毎月決まった給料（固定給）は' + (opts.fixed ? ' ④ 固定費へ' : '事業管理の固定費へ');
     const drawCost = () => {
       costBox.innerHTML = '';
       const area = Money.isArea(data), u = Money.areaUnit(data);
       if (!costLinesMode) {
-        const c = numInput('cost', '例：2,000', '原価（円）'), v = numInput('varCost', '例：500', '送料・手数料など（円）');
+        const c = numInput('cost', '例：2,000', '原価（円）'), v = numInput('varCost', '例：500', '送料・手数料など（円）'), l = numInput('laborCost', '例：20,000', '人件費（円）');
         const per = area ? '1件あたり・' : '';
         costBox.append(...[h('div.form-grid.money-grid',
           field('材料・仕入れ（原価・' + per + '円）', c.box, '1つ作る・仕入れるのにかかるお金'),
-          field('送料・手数料など（変動費・' + per + '円）', v.box, '送料・決済手数料・梱包材など。なければ空欄でOK')),
+          field('送料・手数料など（変動費・' + per + '円）', v.box, '送料・決済手数料・梱包材など。なければ空欄でOK'),
+          field('人件費（作業・施工の手間・' + per + '円）', l.box, Money.LABOR_EXAMPLE + '＝20,000円。なければ空欄でOK。' + fixedPayNote)),
           area ? h('p.small.muted.money-sub', u + 'ごとにかかる費用は「内訳で入れる」で、行ごとに「' + u + 'あたり」を選べます。') : null,
           toggle('内訳で入れる（品目ごとに）', false, () => { costLinesMode = true; drawCost(); })].filter(Boolean));
         return;
       }
       const ctx = Money.lineCtx(data);
-      costBox.append(h('p.small.muted.money-sub', '品目ごとに「種類」を選ぶと、原価と送料・手数料などに自動で分けて合計します。'
+      costBox.append(h('p.small.muted.money-sub', '品目ごとに「種類」を選ぶと、原価・送料・手数料など・人件費に自動で分けて合計します。'
           + (area ? '「' + u + 'あたり」の行は、数量×単価×' + Money.areaLabel(data) + '（' + (ctx.area == null ? '未入力' : U.fmt(ctx.area) + u) + '）で計算します。' : '')),
+        h('p.small.muted.money-sub', '人件費は、数量に時間、単価に時給を入れます（' + Money.LABOR_EXAMPLE + '）。' + fixedPayNote + '。'),
         UI.linesInput(Money.joinLines(data), (rows) => { Money.applyCostLines(data, rows); emit(); }, {
-          kinds: Money.KINDS, namePh: '品目（例：材料A、送料）',
+          kinds: Money.KINDS, namePh: '品目（例：材料A、送料、作業）',
           per: area ? { label: u + 'あたり', area: ctx.area } : null,
           totalText: (rows) => {
             const part = (k) => rows.filter(r => (r.kind || 'cost') === k);
-            const wait = area && (needsArea(part('cost'), ctx) || needsArea(part('var'), ctx));
-            return '原価 ' + yen(total(part('cost'), ctx)) + '／送料・手数料など ' + yen(total(part('var'), ctx)) + (wait ? '（' + Money.areaLabel(data) + 'を入れると計算されます）' : '');
+            const wait = area && (needsArea(part('cost'), ctx) || needsArea(part('var'), ctx) || needsArea(part('labor'), ctx));
+            // 人件費 appears once it is used (a 人件費 row, or the key was ever set)
+            const labor = part('labor').length || data.laborCost !== undefined ? '／人件費 ' + yen(total(part('labor'), ctx)) : '';
+            return '原価 ' + yen(total(part('cost'), ctx)) + '／送料・手数料など ' + yen(total(part('var'), ctx)) + labor + (wait ? '（' + Money.areaLabel(data) + 'を入れると計算されます）' : '');
           },
         }));
     };
@@ -236,8 +251,8 @@
     // ---- ③ 1つあたり残るお金 (live) ----
     const result = h('div.money-result', { 'aria-live': 'polite' });
     const bar = (r) => {
-      const parts = [['cost', r.cost, '原価'], ['var', r.varCost, '送料・手数料など'], ['keep', Math.max(r.unit, 0), '残る利益']].filter(p => p[1] != null && p[1] > 0);
-      const whole = Math.max(r.price, (r.cost || 0) + (r.varCost || 0));
+      const parts = [['cost', r.cost, '原価'], ['var', r.varCost, '送料・手数料など'], ['labor', r.laborCost, '人件費'], ['keep', Math.max(r.unit, 0), '残る利益']].filter(p => p[1] != null && p[1] > 0);
+      const whole = Math.max(r.price, (r.cost || 0) + (r.varCost || 0) + (r.laborCost || 0));
       if (!whole || !parts.length) return null;
       const pct = (v) => U.pct(v / r.price * 100, 0);
       return h('div',
@@ -253,18 +268,18 @@
       fixedBox.innerHTML = '';
       if (!fixedLinesMode) {
         const f = numInput('fixedCost', '例：300,000', '固定費（円/月）');
-        fixedBox.append(h('div.form-grid.money-grid', field('固定費（円/月）', f.box, '家賃・人件費・通信費など、売れても売れなくても毎月かかるお金')),
-          toggle('内訳で入れる（家賃・人件費など）', false, () => { fixedLinesMode = true; drawFixed(); }));
+        fixedBox.append(h('div.form-grid.money-grid', field('固定費（円/月）', f.box, '家賃・毎月決まった給料（固定給）・通信費など、売れても売れなくても毎月かかるお金')),
+          toggle('内訳で入れる（家賃・固定給など）', false, () => { fixedLinesMode = true; drawFixed(); }));
         return;
       }
-      fixedBox.append(UI.linesInput(Money.fixedRows(data), (rows) => { Money.applyFixedLines(data, rows); emit(); }, { simple: true, namePh: '項目（例：家賃、人件費）', amountHead: '金額（円/月）', totalLabel: '固定費の合計（月）' }));
+      fixedBox.append(UI.linesInput(Money.fixedRows(data), (rows) => { Money.applyFixedLines(data, rows); emit(); }, { simple: true, namePh: '項目（例：家賃、固定給）', amountHead: '金額（円/月）', totalLabel: '固定費の合計（月）' }));
     };
     if (opts.fixed) drawFixed();
     const beBox = h('div.money-be', { 'aria-live': 'polite' });
     const beTitle = h('span'); // follows the 販売単位: 「何セット売れば黒字？」
 
     // ---- 確度（未確定／仮設定／確定）: hidden until 「確度も記録する」 ----
-    const CERT_LABEL = { price: '販売価格', cost: '原価', varCost: '送料・手数料など', fixedCost: '固定費' };
+    const CERT_LABEL = { price: '販売価格', cost: '原価', varCost: '送料・手数料など', laborCost: '人件費', fixedCost: '固定費' };
     const certPanel = h('div.money-cert');
     const drawCert = () => {
       certPanel.innerHTML = '';
@@ -298,7 +313,7 @@
           h('div.money-big' + (r.unit < 0 ? '.neg' : ''), U.yen(r.unit), h('small', '／' + (data.priceUnit || (r.areaMode ? '1件' : '1つ')))),
           r.perAreaUnit != null ? h('div.money-rate', '1' + r.areaUnit + 'あたり ', h('b', U.yen(r.perAreaUnit)), ' 残ります') : null,
           h('div.money-rate', '販売価格の ', h('b', U.pct(r.pct, 1)), ' が残ります（粗利率）'),
-          r.varMissing ? h('div.small.muted', '送料・手数料などが空欄のため、引かずに計算しています。') : null,
+          r.varMissing || r.laborMissing ? h('div.small.muted', [r.varMissing ? '送料・手数料など' : null, r.laborMissing ? '人件費' : null].filter(Boolean).join('と') + 'が空欄のため、引かずに計算しています。') : null,
           r.unit < 0 ? h('div.sugg.bad.money-note', '1つ売るごとに赤字です。値段か費用を見直しましょう。') : null,
           bar(r)].filter(Boolean));
       }

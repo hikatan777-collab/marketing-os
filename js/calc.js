@@ -92,13 +92,16 @@
     return null;
   };
 
-  // Business gross margin
+  // Business gross margin = price − cost − varCost − laborCost (人件費・1件あたり).
+  // A blank varCost / laborCost is left out (not 0) and flagged. laborMissing only when 人件費 was ever used
+  // (laborCost key present or laborLines exist), so old data without 人件費 computes and reads exactly as before.
+  C.laborUsed = (d) => d.laborCost !== undefined || (Array.isArray(d.laborLines) && d.laborLines.length > 0);
   C.bizMargin = (d) => {
     const price = n(d.price); if (price == null || price === 0) return null;
     const cost = n(d.cost); if (cost == null) return null;
-    const vc = n(d.varCost) ?? null;
-    const unit = price - cost - (vc ?? 0);
-    return { pct: unit / price * 100, unit, varMissing: vc == null };
+    const vc = n(d.varCost) ?? null, lc = n(d.laborCost) ?? null;
+    const unit = price - cost - (vc ?? 0) - (lc ?? 0);
+    return { pct: unit / price * 100, unit, varMissing: vc == null, laborCost: lc, laborMissing: lc == null && C.laborUsed(d) };
   };
 
   // ICE

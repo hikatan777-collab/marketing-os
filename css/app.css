@@ -32,6 +32,7 @@
   --fact: #2F6FA8;
   --interp: #7352B0;
   --hypo: #B45F06;
+  --labor: #8257D0;             /* 人件費 segment of the money card bar */
   --radius: 14px;
   --shadow: 0 1px 2px rgba(30,64,120,.05), 0 4px 12px rgba(30,64,120,.06);
   --shadow-hover: 0 2px 4px rgba(30,64,120,.06), 0 8px 20px rgba(30,64,120,.12);
@@ -52,7 +53,7 @@
   --nav-active-bg: #3a5f9e; --nav-active-text: #ffffff; --nav-active-sub: #dce8fb;
   --ok: #4cc27f; --ok-weak: #15301f; --warn: #e3a440; --warn-weak: #33270f;
   --bad: #f06b62; --bad-weak: #3a1a18; --danger: var(--bad); --danger-weak: var(--bad-weak); --gcal-weak: #2a2140;
-  --fact: #64a8e8; --interp: #ad8af0; --hypo: #e3a440;
+  --fact: #64a8e8; --interp: #ad8af0; --hypo: #e3a440; --labor: #b08cf2;
   --table-head: #1c2430; --zebra: #1a212c; --row-hover: #1f2b3d;
   --shadow-hover: 0 2px 4px rgba(0,0,0,.3), 0 8px 20px rgba(0,0,0,.35);
 }
@@ -65,7 +66,7 @@
     --nav-active-bg: #3a5f9e; --nav-active-text: #ffffff; --nav-active-sub: #dce8fb;
     --ok: #4cc27f; --ok-weak: #15301f; --warn: #e3a440; --warn-weak: #33270f;
     --bad: #f06b62; --bad-weak: #3a1a18; --danger: var(--bad); --danger-weak: var(--bad-weak); --gcal-weak: #2a2140;
-    --fact: #64a8e8; --interp: #ad8af0; --hypo: #e3a440;
+    --fact: #64a8e8; --interp: #ad8af0; --hypo: #e3a440; --labor: #b08cf2;
     --table-head: #1c2430; --zebra: #1a212c; --row-hover: #1f2b3d;
     --shadow-hover: 0 2px 4px rgba(0,0,0,.3), 0 8px 20px rgba(0,0,0,.35);
   }
@@ -716,6 +717,7 @@ table.list-tbl tr:focus-visible { outline: 2px solid var(--primary); outline-off
 .money-seg { display: block; height: 100%; min-width: 2px; }
 .seg-cost { background: var(--primary); }
 .seg-var { background: var(--accent); }
+.seg-labor { background: var(--labor); }
 .seg-keep { background: var(--ok); }
 .money-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin-top: var(--sp-2); font-size: 12.5px; }
 .money-key { display: inline-flex; align-items: center; gap: 4px; }

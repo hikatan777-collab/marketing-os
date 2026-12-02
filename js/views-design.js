@@ -27,7 +27,10 @@
     const p = S.get(st.id); const d = p.data;
     const sel = h('select', { style: { width: 'auto' } }, prods.map(x => h('option', { value: x.id, selected: x.id === st.id }, S.titleOf(x))));
     sel.addEventListener('change', () => { st.id = sel.value; st.sim = null; M.render(); });
-    const price = U.num(d.price), cost = U.num(d.cost), vc = U.num(d.varCost);
+    // 人件費（作業の手間・1件あたり）も1件ごとの費用。空欄は0にせず除外（使っていない古いデータは今までどおり）
+    const price = U.num(d.price), cost = U.num(d.cost), vc = U.num(d.varCost), lc = U.num(d.laborCost);
+    const perUnit = (vc ?? 0) + (lc ?? 0); // 変動費 + 人件費 (blank ones left out)
+    const notIn = [vc == null ? '変動費' : null, lc == null && M.Calc.laborUsed(d) ? '人件費' : null].filter(Boolean);
     if (st.sim == null) st.sim = price;
     const fixed = U.num(S.currentBiz()?.data.fixedCost);
     const out = h('div');
@@ -35,17 +38,17 @@
       out.innerHTML = '';
       const sp = U.num(st.sim);
       if (sp == null || cost == null) { out.appendChild(h('div.sugg', '販売価格と原価を入力すると利益が計算されます。', h('div', h('button.btn.sm', { on: { click: () => UI.openRecord(p.id) } }, '商品情報を編集')))); return; }
-      const unit = sp - cost - (vc ?? 0);
+      const unit = sp - cost - perUnit;
       const margin = sp ? unit / sp * 100 : null;
-      const baseUnit = price != null ? price - cost - (vc ?? 0) : null;
+      const baseUnit = price != null ? price - cost - perUnit : null;
       const volRatio = baseUnit && unit > 0 ? baseUnit / unit : null;
       out.appendChild(h('div',
-        h('div.grid.g4', UI.stat('1件あたり粗利益', U.yen(unit), vc == null ? '変動費は未入力（0として計算せず除外）' : '価格 − 原価 − 変動費'), UI.stat('粗利率', margin == null ? null : U.pct(margin)),
+        h('div.grid.g4', UI.stat('1件あたり粗利益', U.yen(unit), notIn.length ? notIn.join('・') + 'は未入力（0として計算せず除外）' : '価格 − 原価 − 変動費' + (lc != null ? ' − 人件費' : '')), UI.stat('粗利率', margin == null ? null : U.pct(margin)),
           UI.stat('損益分岐販売数（月）', fixed != null && unit > 0 ? U.fmt(Math.ceil(fixed / unit)) + ' 件' : null, fixed == null ? '事業管理で固定費を入力' : '固定費 ÷ 1件あたり粗利'),
           UI.stat('現行価格と同じ粗利に必要な販売数', volRatio ? '×' + volRatio.toFixed(2) : null, price != null ? '現行価格 ' + U.yen(price) + ' 比' : '')),
         unit <= 0 ? h('div.sugg.bad', '販売するほど赤字になる価格です。') : null,
         h('div.card', { style: { marginTop: '14px' } }, h('h3', '価格の位置づけ'), (() => {
-          const pts = [['原価+変動費', cost + (vc ?? 0)], ['シミュレーション価格', sp], ['現行価格', price], ['競合価格', U.num(d.compPrice)], ['支払意思額', U.num(d.wtp)]].filter(x => x[1] != null);
+          const pts = [[lc != null ? '原価+変動費+人件費' : '原価+変動費', cost + perUnit], ['シミュレーション価格', sp], ['現行価格', price], ['競合価格', U.num(d.compPrice)], ['支払意思額', U.num(d.wtp)]].filter(x => x[1] != null);
           const comp = S.list('r-competitor').filter(r => U.num(r.data.price) != null).map(r => [S.titleOf(r), U.num(r.data.price)]);
           const all = [...pts, ...comp];
           return M.Charts.bar(all.map(x => x[0]), [{ name: '円', values: all.map(x => x[1]) }]);
@@ -59,7 +62,7 @@
     calc();
     return h('div', UI.pageHead('価格設計', '販売価格を動かすと利益が自動計算されます。'), UI.guide('pricing'),
       h('div.card', h('div.row', h('label.fl', '商品'), sel, h('button.btn.sm', { on: { click: () => UI.openRecord(p.id) } }, '商品情報を編集')),
-        h('div.kv', { style: { marginTop: '10px' } }, ['price:現行価格', 'cost:原価', 'varCost:変動費', 'compPrice:競合価格', 'wtp:支払意思額'].map(s => { const [k, l] = s.split(':'); return [h('dt', l), h('dd', d[k] != null ? U.yen(U.num(d[k])) : h('span.muted', '未入力'))]; }).flat(),
+        h('div.kv', { style: { marginTop: '10px' } }, ['price:現行価格', 'cost:原価', 'varCost:変動費', ...(M.Calc.laborUsed(d) ? ['laborCost:人件費'] : []), 'compPrice:競合価格', 'wtp:支払意思額'].map(s => { const [k, l] = s.split(':'); return [h('dt', l), h('dd', d[k] != null ? U.yen(U.num(d[k])) : h('span.muted', '未入力'))]; }).flat(),
           h('dt', '割引'), h('dd', d.discount || '—'), h('dt', '支払方法'), h('dd', d.payment || '—'), h('dt', '価格設定根拠'), h('dd', d.priceRationale || h('span', { style: { color: 'var(--warn)' } }, '未記入（根拠を残しましょう）')))),
       h('div.card', { style: { marginTop: '14px' } }, h('h2', '価格シミュレーション'), h('div.row', { style: { flexWrap: 'nowrap' } }, range, num, h('span', '円')),
         h('div.row', { style: { marginTop: '6px' } }, h('button.btn.sm', { on: { click: async () => { if (await M.confirm('販売価格を ' + U.yen(st.sim) + ' に更新しますか？')) { S.update(p.id, { price: st.sim }); M.toast('更新しました'); M.render(); } } } }, 'この価格を商品の販売価格に設定'))),

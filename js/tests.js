@@ -142,6 +142,64 @@
       return r.unit === 2180 && r.beUnits === 207 && rows.length === 2 && d.cost === 3200 && d.varCost === 600
         && mixed.length === 2 && mixed[1].kind === 'var' && mixed[1].unitPrice === 300 && Mo.counter('1セット') === 'セット' && Mo.counter('') === '個';
     });
+    // ---- 人件費（作業・施工の手間・1件あたり） ----
+    await t('お金の計算', '内訳の種類「人件費」は laborLines／laborCost に分けて合計する（使っていなければ項目を作らない）', () => {
+      const d = Mo.applyCostLines({}, [{ name: '材料', unitPrice: 3000, kind: 'cost' }, { name: '送料', unitPrice: 500, kind: 'var' }, { name: '作業', qty: 8, unit: '時間', unitPrice: 2500, kind: 'labor' }]);
+      const back = Mo.joinLines(d), seeded = Mo.joinLines({ cost: 1000, varCost: 200, laborCost: 4000 });
+      const none = Mo.applyCostLines({}, [{ name: '材料', unitPrice: 3000, kind: 'cost' }]);
+      const cleared = Mo.applyCostLines(Object.assign({}, d), [{ name: '材料', unitPrice: 3000, kind: 'cost' }]);
+      return d.cost === 3000 && d.varCost === 500 && d.laborCost === 20000 && d.laborLines.length === 1 && !('kind' in d.laborLines[0])
+        && back.length === 3 && back[2].kind === 'labor' && seeded.map(r => r.kind).join() === 'cost,var,labor' && seeded[2].unitPrice === 4000
+        && !('laborCost' in none) && !('laborLines' in none) && cleared.laborCost === null && cleared.laborLines === null;
+    });
+    await t('お金の計算', '1つあたり残るお金・粗利率に人件費も含める（空欄は0にせず「含まず」の注記）', () => {
+      const r = Mo.calc({ price: 30000, cost: 3000, varCost: 500, laborCost: 20000 });
+      const m = C.bizMargin({ price: 30000, cost: 3000, varCost: 500, laborCost: 20000 });
+      const blank = Mo.calc({ price: 30000, cost: 3000, varCost: 500, laborCost: null });
+      const noPrice = C.bizMargin({ price: 30000, cost: 3000, varCost: 500, laborLines: [{ name: '作業' }] });
+      return r.unit === 6500 && near(r.pct, 6500 / 30000 * 100) && r.laborCost === 20000 && r.laborMissing === false && m.unit === 6500 && m.laborMissing === false
+        && blank.unit === 26500 && blank.laborMissing === true && noPrice.unit === 26500 && noPrice.laborMissing === true;
+    });
+    await t('お金の計算', '面積で計算：人件費の「㎡あたり」の行は×1件あたりの面積（面積を変えると数え直す）', () => {
+      const d = Mo.applyCostLines({ priceMode: 'area', unitRate: 5000, areaPerSale: 30 }, [
+        { name: '材料', unitPrice: 1500, perArea: true, kind: 'cost' }, { name: '施工', unitPrice: 800, perArea: true, kind: 'labor' }, { name: '段取り', qty: 2, unitPrice: 2500, kind: 'labor' }]);
+      const r = Mo.calc(d);
+      d.areaPerSale = 40; Mo.applyArea(d);
+      const typed = Mo.applyArea({ priceMode: 'area', unitRate: 5000, areaPerSale: 30, laborCost: 9000, costLines: [{ unitPrice: 100, perArea: true }] });
+      return r.price === 150000 && d.cost === 60000 && r.laborCost === 29000 && r.unit === 76000 && near(r.perAreaUnit, 76000 / 30, 1e-9)
+        && d.laborCost === 37000 && d.laborLines[0].perArea === true && typed.laborCost === 9000;
+    });
+    await t('お金の計算', '損益分岐点・目標利益の数に人件費も含める（損益分岐点ページの初期値も 原価＋変動費＋人件費）', async () => {
+      const r = Mo.calc({ price: 30000, cost: 3000, varCost: 500, laborCost: 20000, fixedCost: 65000, profitTarget: 65000 });
+      const b = S.createBiz({ name: '人件費の損益分岐テスト', fixedCost: 100000, price: 3000, cost: 500, varCost: 300, laborCost: 200 });
+      location.hash = '#/breakeven'; await sleep(200);
+      const be = /損益分岐点の売上[\s\S]*¥150,000/.test(document.getElementById('main').innerText);
+      S.removeBiz(b.id);
+      return r.beUnits === 10 && r.targetUnits === 20 && r.beSales === 300000 && be;
+    });
+    await t('お金の計算', '人件費を使っていない古いデータは今までと同じ結果（注記も出さない）', () => {
+      const old = { price: 5980, cost: 3200, varCost: 600, fixedCost: 450000 };
+      const r = Mo.calc(old), m = C.bizMargin(old);
+      const d = Mo.applyCostLines(Object.assign({}, old), Mo.joinLines(old));
+      const a = Mo.applyArea({ priceMode: 'area', unitRate: 5000, areaPerSale: 30, costLines: [{ unitPrice: 100, perArea: true }] });
+      return r.unit === 2180 && r.beUnits === 207 && r.laborCost === null && r.laborMissing === false && m.unit === 2180 && m.laborMissing === false
+        && !('laborCost' in d) && !('laborLines' in d) && !('laborCost' in a) && Mo.joinLines(old).length === 2;
+    });
+    await t('お金の計算', '事業管理のカードで人件費を入れると、残るお金・帯グラフ・黒字ラインに反映する', async () => {
+      const b = S.createBiz({ name: '人件費カードテスト', price: 30000, cost: 3000, varCost: 500, fixedCost: 65000 });
+      S.setCurrentBiz(b.id);
+      location.hash = '#/business'; await sleep(200);
+      const card = document.getElementById('main').querySelector('.money-card');
+      const before = card ? card.innerText : '';
+      const el = card && card.querySelector('input[aria-label="人件費（円）"]');
+      if (el) { el.value = '20000'; el.dispatchEvent(new Event('input', { bubbles: true })); }
+      const after = card ? card.innerText : '';
+      const seg = !!(card && card.querySelector('.money-seg.seg-labor'));
+      await sleep(500);
+      const saved = S.businesses().find(x => x.id === b.id)?.data.laborCost;
+      S.removeBiz(b.id);
+      return !!el && /¥26,500/.test(before) && !/人件費が空欄/.test(before) && /¥6,500/.test(after) && /月に\s*10個/.test(after) && /人件費\s*¥20,000/.test(after) && seg && saved === 20000;
+    });
     // ---- 面積で計算（1㎡あたりの単価 × 1件あたりの面積） ----
     await t('お金の計算', '面積で計算：販売価格＝単価×1件あたりの面積、販売単位は「1件（30㎡）」（自分で書いた単位はそのまま）', () => {
       const d = Mo.applyArea({ priceMode: 'area', unitRate: 3500, areaPerSale: 30 });

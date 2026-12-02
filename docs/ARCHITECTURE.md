@@ -59,15 +59,16 @@ files（別ストア）：添付ファイルの Blob（キー＝fileId）
   priceUnit, price, priceLines:[{name, qty, unit, unitPrice}],   // 販売価格と内訳（合計 → price）
   cost,    costLines:[…同じ形…],     // 原価と、種類「材料・仕入れ（原価）」の内訳行（合計 → cost）
   varCost, varLines:[…同じ形…],     // 変動費と、種類「送料・手数料など（変動費）」の内訳行（合計 → varCost）※新規
+  laborCost, laborLines:[…同じ形…], // 人件費（作業・施工の手間・1件あたり）と、種類「人件費（作業・施工の手間）」の内訳行（合計 → laborCost）※2026-12-02 新規。使うまで項目自体を作らない（undefined）
   fixedCost, fixedLines:[{name, qty:null, unit:'', unitPrice}]   // 事業のみ。固定費（円/月）と内訳（金額は unitPrice）※新規
-  price__c, cost__c, varCost__c, fixedCost__c                    // 事業のみ。確度（未確定／仮設定／確定）
+  price__c, cost__c, varCost__c, laborCost__c, fixedCost__c                    // 事業のみ。確度（未確定／仮設定／確定）
   priceMode: 'unit'|'area',   // 値段の決め方（なし＝'unit'「1ついくら」、'area'＝「面積で計算」）※2026-12-02 新規
   areaUnit,                   // 単価の単位（'㎡' 初期値／'坪'／'m'／'時間'／'kg'／'個'）
   unitRate, areaPerSale,      // 単価（円/単位）と1件あたりの面積（標準）。area のとき price ＝ unitRate × areaPerSale
-  costLines / varLines の行の perArea: true   // 「㎡あたり」の行（area のときだけ金額 × areaPerSale）
+  costLines / varLines / laborLines の行の perArea: true   // 「㎡あたり」の行（area のときだけ金額 × areaPerSale）
   ```
   面積で計算の項目は js/schema.js には無い（お金の計算カードだけが読み書きする。事業・商品のどちらも data に保存）。古いデータは priceMode なし＝1ついくらとして今までどおり動く（移行処理は不要）
-  画面では原価と変動費の内訳を1つの表で入力し、行の `kind`（cost / var）で costLines と varLines に分けて保存する（保存する行には kind を書かない）。以前のデータ（costLines だけ、または内訳なしの金額だけ）はそのまま読める：costLines はすべて原価。内訳にしたとき、金額のある行がない方の金額は1行として表に入れるので、最初の編集で値は変わらない。データの移行処理は不要（新しい項目は空欄＝なし）
+  画面では原価・変動費・人件費の内訳を1つの表で入力し、行の `kind`（cost / var / labor）で costLines・varLines・laborLines に分けて保存する（保存する行には kind を書かない）。以前のデータ（costLines だけ、または内訳なしの金額だけ）はそのまま読める：costLines はすべて原価。内訳にしたとき、金額のある行がない方の金額は1行として表に入れるので、最初の編集で値は変わらない。データの移行処理は不要（新しい項目は空欄＝なし）。laborCost が undefined で laborLines もないデータは「人件費を使っていない」とみなし、計算は以前と同じで「人件費が空欄」の注記も出さない（`M.Calc.laborUsed`）。人件費の行をすべて消すと laborCost / laborLines は null（空欄＝注記あり）
 - 記録の種類（type）：r-market, r-customer, r-competitor, r-company, r-sns, r-ad, r-review, r-search, segment, persona, strategyCandidate, product, channel, appeal, content, kpi, initiative, task, budget, issue, hypothesis, experiment, improvement, knowledge, idea, term, actual, bench, benchsnap, plmonth, cashitem, customer
 - 主な文書（docs のキー）：pest, fiveforces, threec, swot, crossswot, vrio, needs, insight, vpc, usp, positioning, brand, summary, p4c, pricing, journey, funnel, simulator, kpiSettings, targeting, competitorCompare, cohort, finSettings, cashSettings, breakeven, strategyMap, goalTree 等
 - 戦略マップの答え（文書 `strategyMap`、事業ごと）：

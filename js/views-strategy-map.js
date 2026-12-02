@@ -492,7 +492,7 @@
     const src = prod && U.num(prod.data.price) != null ? prod : null;
     const d = src ? src.data : biz;
     const price = U.num(d.price), cost = U.num(d.cost), varCost = U.num(d.varCost);
-    const margin = C.bizMargin({ price, cost, varCost });
+    const margin = C.bizMargin({ price, cost, varCost, laborCost: d.laborCost, laborLines: d.laborLines });
     // productId: the chosen product, or the registered product the answer was filled from
     const productId = chosen?.id || (product.src && prod && product.v === prod.data.title ? prod.id : null);
     return { product, reason, price, cost, margin, priceFrom: src ? { id: src.id, label: '商品「' + U.truncate(src.data.title, 16) + '」' } : { href: '#/business', label: '事業管理' }, productId };
@@ -573,7 +573,10 @@
       h('div.sm-price-row', h('span', '販売価格'), h('b', w.price == null ? '—' : U.yen(w.price))),
       h('div.sm-price-row', h('span', '原価'), h('b', w.cost == null ? '—' : U.yen(w.cost))),
       h('div.sm-price-row', h('span', '1件あたりの粗利'), h('b', w.margin ? U.yen(w.margin.unit) + '（' + U.pct(w.margin.pct, 0) + '）' : '—')),
-      h('div.small.muted', w.price == null ? '価格と原価はまだ入力されていません。' : w.priceFrom.label + 'の金額を自動で表示しています（' + (w.margin?.varMissing === false ? '送料などの変動費も引いています' : '変動費は含みません') + '）。'),
+      h('div.small.muted', w.price == null ? '価格と原価はまだ入力されていません。' : w.priceFrom.label + 'の金額を自動で表示しています（' + (() => {
+        const m = w.margin, inc = m ? [m.varMissing === false ? '送料などの変動費' : null, m.laborCost != null ? '人件費' : null].filter(Boolean) : [];
+        return (inc.length ? inc.join('・') + 'も引いています' + (m.varMissing ? '。変動費は含みません' : '') : '変動費は含みません') + (m?.laborMissing ? '。人件費は含みません' : '');
+      })() + '）。'),
       w.priceFrom.id ? h('button.btn.sm', { type: 'button', on: { click: () => UI.openRecord(w.priceFrom.id) } }, '価格と原価を直す →') : h('a.btn.sm', { href: '#/business', on: { click: () => document.querySelectorAll('.modal-back').forEach(x => x.remove()) } }, '価格と原価を入力する（事業管理）→'));
     const fields = [
       prods.length ? { key: 'productId', label: '商品・サービス（登録済みから選ぶ）', type: 'select', options: prods.map(p => p.id), labels: Object.fromEntries(prods.map(p => [p.id, p.data.title])), help: '→ 価格・原価をこの商品から自動で使います。' } : null,

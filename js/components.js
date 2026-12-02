@@ -190,7 +190,7 @@
     const amounts = (Array.isArray(lines) ? lines : []).map(l => UI.lineAmount(l, area)).filter(a => a != null);
     return amounts.length ? { total: amounts.reduce((a, b) => a + b, 0), count: amounts.length } : null;
   };
-  // fd.kinds = [[value, label], …] adds a 種類 select to each row (row.kind; js/money.js splits 原価 / 変動費).
+  // fd.kinds = [[value, label], …] adds a 種類 select to each row (row.kind; js/money.js splits 原価 / 変動費 / 人件費).
   // fd.simple = only 項目 + 金額 (e.g. monthly fixed costs; the amount is stored as unitPrice with qty blank = 1).
   // fd.totalText(rows) replaces the 合計 text, fd.totalLabel its label.
   // fd.per = { label: '㎡あたり', area } adds a かかり方 select (1件あたり／㎡あたり → row.perArea) and multiplies those rows by area.
@@ -518,7 +518,7 @@
       if (fd.compute === 'bizMargin') {
         const r = M.Calc.bizMargin(data);
         box.innerHTML = '';
-        box.append(r ? h('span', h('b', U.pct(r.pct)), h('span.muted.small', `（1件あたり粗利 ${U.yen(r.unit)}${r.varMissing ? '・変動費未入力のため含まず' : ''}）`)) : h('span.muted', '販売価格と原価を入力すると自動計算されます'));
+        box.append(r ? h('span', h('b', U.pct(r.pct)), h('span.muted.small', `（1件あたり粗利 ${U.yen(r.unit)}${r.varMissing ? '・変動費未入力のため含まず' : ''}${r.laborMissing ? '・人件費未入力のため含まず' : ''}）`)) : h('span.muted', '販売価格と原価を入力すると自動計算されます'));
       }
     }); };
     const refreshAll = () => { refreshComputed(); moneyCard && moneyCard.refresh(); };
